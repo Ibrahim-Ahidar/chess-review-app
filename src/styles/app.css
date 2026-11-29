@@ -58,7 +58,7 @@ fieldset.side { border: 1px solid var(--border); border-radius: 6px; display: fl
 .sq { width: 100%; height: 100%; position: relative; }
 .dot { position: absolute; inset: 0; margin: auto; width: 28%; height: 28%; border-radius: 50%; background: rgba(0, 0, 0, 0.22); pointer-events: none; }
 .dot.cap { width: 90%; height: 90%; background: none; border: 5px solid rgba(0, 0, 0, 0.22); }
-.badge { position: absolute; top: -6px; right: -6px; z-index: 5; pointer-events: none; display: flex; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.badge { position: absolute; top: -4px; right: -4px; z-index: 5; pointer-events: none; display: flex; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
 .cicon-img { background: none; object-fit: contain; border-radius: 0; }
 .cicon { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 800; flex: none; vertical-align: middle; }
 
@@ -115,3 +115,19 @@ fieldset.side { border: 1px solid var(--border); border-radius: 6px; display: fl
   .layout { grid-template-columns: 1fr; }
   .board-wrap, .nav, .evalgraph { max-width: 100%; }
 }
+
+/* coach */
+.coach-headline { font-weight: 600; margin: 0 0 6px; }
+.coach-sec { margin: 8px 0; padding: 6px 10px; border-left: 3px solid #444; border-radius: 4px; background: rgba(255,255,255,.03); }
+.coach-sec h4 { margin: 0 0 3px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .75; }
+.coach-sec p { margin: 3px 0; line-height: 1.4; }
+.coach-sec.wrong { border-left-color: #ca3431; }
+.coach-sec.better { border-left-color: #98bc4a; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 4px; border-radius: 999px; background: rgba(255,255,255,.07); font-size: 12px; }
+.nicon { vertical-align: middle; }
+.nicon-fb { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; font-weight: 700; opacity: .8; }
+.coach-line { margin: 6px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.chip { padding: 1px 7px; border-radius: 4px; background: rgba(255,255,255,.09); font-variant-numeric: tabular-nums; font-size: 13px; cursor: default; }
+.result { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-weight: 600; }
