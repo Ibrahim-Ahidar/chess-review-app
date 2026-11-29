@@ -161,3 +161,34 @@ export function isSacrifice(fenBefore: string, fenAfter: string, color: Color, m
   const after = materialBalance(playLine(fenAfter, pv, 4), color);
   return after < before;
 }
+
+export interface Threat {
+  square: Square;
+  piece: PieceSymbol;
+  attacker: PieceSymbol;
+  /** 'weaker': attacked by a cheaper piece; 'undefended': attacked and nothing defends it */
+  kind: 'weaker' | 'undefended';
+}
+
+/** Pieces (not kings or pawns) of `color` that are attacked by a cheaper enemy piece or are attacked and undefended. */
+export function threatenedPieces(fen: string, color: Color): Threat[] {
+  let g: Chess;
+  try {
+    g = new Chess(fen);
+  } catch {
+    return [];
+  }
+  const foe = other(color);
+  const res: Threat[] = [];
+  for (const row of g.board()) {
+    for (const p of row) {
+      if (!p || p.color !== color || p.type === 'k' || p.type === 'p') continue;
+      const atk = g.attackers(p.square, foe);
+      if (!atk.length) continue;
+      const cheapest = atk.map((s) => g.get(s)!.type).sort((a, b) => PIECE_VALUE[a] - PIECE_VALUE[b])[0];
+      if (PIECE_VALUE[cheapest] < PIECE_VALUE[p.type]) res.push({ square: p.square, piece: p.type, attacker: cheapest, kind: 'weaker' });
+      else if (g.attackers(p.square, color).length === 0) res.push({ square: p.square, piece: p.type, attacker: cheapest, kind: 'undefended' });
+    }
+  }
+  return res.sort((a, b) => PIECE_VALUE[b.piece] - PIECE_VALUE[a.piece]);
+}

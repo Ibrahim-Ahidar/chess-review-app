@@ -1,7 +1,7 @@
 import { Chess, type Color, type Square } from 'chess.js';
 import type { Classification, PvLine, Score } from '../types';
 import { CLASSIFICATION_INFO } from '../types';
-import { findFork, hangingPieces, materialBalance, other, PIECE_NAME, PIECE_VALUE, playLine, see, withTurn } from './material';
+import { findFork, hangingPieces, threatenedPieces, materialBalance, other, PIECE_NAME, PIECE_VALUE, playLine, see, withTurn } from './material';
 import { winPercent } from './winprob';
 import { lookupOpening } from './openings';
 
@@ -19,6 +19,8 @@ export interface ExplainInput {
   evalAfter: Score;
   bestMove: string | null;
   topLines: PvLine[];
+  /** Engine lines for the position after the move (opponent to move); lines[0] is the opponent's best continuation. */
+  afterLines?: PvLine[];
 }
 
 function uciMove(g: Chess, uci: string) {
@@ -90,6 +92,42 @@ function newlyHanging(inp: ExplainInput) {
   return hangingPieces(inp.fenAfter, inp.color).filter((h) => !before.has(h.square));
 }
 
+function threatKey(t: { square: string; attacker: string }) {
+  return t.square + t.attacker;
+}
+
+function threatClause(san: string, t: ReturnType<typeof threatenedPieces>[number]): string {
+  return t.kind === 'weaker'
+    ? `${san} attacks your ${PIECE_NAME[t.piece]} on ${t.square} with a ${PIECE_NAME[t.attacker]}`
+    : `${san} attacks your undefended ${PIECE_NAME[t.piece]} on ${t.square}`;
+}
+
+/**
+ * Walk the opponent's PV (opponent move, our move, opponent move) and describe the threat the first reply
+ * creates (a piece attacked by a cheaper piece, or an undefended piece), plus a follow-up threat that gains more time.
+ */
+function threatSentence(fenAfter: string, pv: string[], color: Color): string | null {
+  try {
+    const g = new Chess(fenAfter);
+    const seen = new Set(threatenedPieces(fenAfter, color).map(threatKey));
+    const m1 = uciMove(g, pv[0]);
+    const t1 = threatenedPieces(g.fen(), color).filter((t) => !seen.has(threatKey(t)));
+    if (!t1.length) return null;
+    const first = t1[0];
+    for (const t of threatenedPieces(g.fen(), color)) seen.add(threatKey(t));
+    let text = `After ${m1.san} your opponent attacks your ${PIECE_NAME[first.piece]} on ${first.square}${first.kind === 'weaker' ? ` with a ${PIECE_NAME[first.attacker]}` : ' and it is undefended'}, so you have to react`;
+    if (pv.length >= 3) {
+      uciMove(g, pv[1]);
+      const m3 = uciMove(g, pv[2]);
+      const t3 = threatenedPieces(g.fen(), color).filter((t) => !seen.has(threatKey(t)));
+      if (t3.length) text += `, and ${m3.san} then ${threatClause(m3.san, t3[0]).slice(m3.san.length + 1)}, so your opponent keeps gaining time`;
+    }
+    return text + '.';
+  } catch {
+    return null;
+  }
+}
+
 /** Plain-English explanation of one move. Rule based; 1-2 sentences. */
 export function explainMove(inp: ExplainInput): string {
   const { classification: c, color, uci, san } = inp;
@@ -149,7 +187,8 @@ export function explainMove(inp: ExplainInput): string {
 
   // opponent's best reply to the played move, from the engine PV
   const playedLine = inp.topLines.find((l) => l.uci[0] === uci);
-  const replyUci = playedLine?.uci[1] ?? null;
+  const pv = inp.afterLines?.[0]?.uci ?? playedLine?.uci.slice(1) ?? [];
+  const replyUci = pv[0] ?? null;
   let replySan: string | null = null;
   let replyMv: ReturnType<Chess['move']> | null = null;
   if (replyUci) {
@@ -198,7 +237,7 @@ export function explainMove(inp: ExplainInput): string {
       reasons.push(`You missed a fork: ${bestMv.san} attacks the ${bestFork.targets.map((t) => PIECE_NAME[t.piece]).join(' and the ')}.`);
     }
   }
-  if (!reasons.length && replySan && playedLine) {
+  if (!reasons.length && replySan && pv.length) {
     const replyFork = (() => {
       try {
         const rg = new Chess(inp.fenAfter);
@@ -208,10 +247,12 @@ export function explainMove(inp: ExplainInput): string {
         return null;
       }
     })();
-    const loss = materialBalance(inp.fenAfter, color) - materialBalance(playLine(inp.fenAfter, playedLine.uci.slice(1), 2), color);
+    const loss = materialBalance(inp.fenAfter, color) - materialBalance(playLine(inp.fenAfter, pv, 2), color);
     if (loss >= 1) reasons.push(`After ${replySan} you lose ${materialPhrase(loss)}.`);
     else if (replyFork) {
       reasons.push(`After ${replySan} your opponent forks your ${replyFork.targets.map((t) => PIECE_NAME[t.piece]).join(' and ')}.`);
+    } else if (threatSentence(inp.fenAfter, pv, color)) {
+      reasons.push(threatSentence(inp.fenAfter, pv, color)!);
     } else if (replyMv && replyMv.san.endsWith('+') && winPercent(inp.evalAfter, color) < 40) {
       reasons.push(`After ${replySan} your opponent seizes the initiative with check.`);
     }
