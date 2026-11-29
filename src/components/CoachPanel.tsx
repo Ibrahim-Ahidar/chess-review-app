@@ -1,34 +1,7 @@
-import { useMemo } from 'react';
-import type { Coach, CoachTag, PvLine } from '../types';
+import type { PvLine } from '../types';
 import { CLASSIFICATION_INFO } from '../types';
 import type { TreeNode } from '../state/tree';
-import { ClassIcon, NamedIcon, scoreText } from './common';
-import { explainMoveFull } from '../lib/explain';
-
-const TAG_LABEL: Record<CoachTag, string> = {
-  threat: 'Threat',
-  free_piece: 'Free piece',
-  mate: 'Mate',
-  fast_win: 'Fast win',
-  critical: 'Critical',
-  sharp: 'Sharp',
-  alternative: 'Alternative',
-  take_back: 'Take back',
-};
-
-function useCoach(node: TreeNode): Coach | null {
-  const r = node.review;
-  const after = node.analysis?.lines;
-  return useMemo(() => {
-    if (!r) return null;
-    if (r.coach) return r.coach;
-    try {
-      return explainMoveFull({ ...r, afterLines: after }).coach;
-    } catch {
-      return null;
-    }
-  }, [r, after]);
-}
+import { ClassIcon, scoreText } from './common';
 
 export interface RetryState {
   state: 'idle' | 'correct' | 'wrong';
@@ -48,7 +21,6 @@ interface Props {
 
 export function CoachPanel({ node, analyzing, onPlayLine, retry, canRetry, onRetry, onShowAnswer, onExitRetry }: Props) {
   const r = node.review;
-  const coach = useCoach(node);
   if (!node.parent) {
     return (
       <div className="panel coach" data-testid="coach">
@@ -101,52 +73,9 @@ export function CoachPanel({ node, analyzing, onPlayLine, retry, canRetry, onRet
           {r.san} is {/^[aeiou]/i.test(info.label) ? 'an' : 'a'} {info.label.toLowerCase()}
         </span>
       </div>
-      {coach ? (
-        <div className="explain" data-testid="explanation">
-          <p className="coach-headline">{coach.headline}</p>
-          {coach.tags && coach.tags.length > 0 && (
-            <div className="tags" data-testid="coach-tags">
-              {coach.tags.map((t) => (
-                <span key={t} className="tag" data-tag={t}>
-                  <NamedIcon name={t} size={16} fallback={TAG_LABEL[t]} /> {TAG_LABEL[t]}
-                </span>
-              ))}
-            </div>
-          )}
-          {coach.wrong && coach.wrong.length > 0 && (
-            <div className="coach-sec wrong">
-              <h4>What went wrong</h4>
-              {coach.wrong.map((t, i) => (
-                <p key={i}>{t}</p>
-              ))}
-            </div>
-          )}
-          {coach.better && coach.better.length > 0 && (
-            <div className="coach-sec better">
-              <h4>{coach.wrong ? 'Better was' : 'Why it works'}</h4>
-              {coach.better.map((t, i) => (
-                <p key={i}>{t}</p>
-              ))}
-            </div>
-          )}
-          {coach.line?.map((l, i) => (
-            <div className="coach-line" key={i} data-testid="coach-line">
-              <span className="muted small">{l.label}</span>
-              <div className="chips">
-                {l.sans.map((s, j) => (
-                  <span key={j} className="chip">
-                    {s}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="explain" data-testid="explanation">
-          {r.explanation}
-        </p>
-      )}
+      <p className="explain" data-testid="explanation">
+        {r.explanation}
+      </p>
       <div className="evals">
         <span>
           Before <b data-testid="eval-before">{scoreText(r.evalBefore)}</b>

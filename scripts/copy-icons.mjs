@@ -1,4 +1,4 @@
-// Copies ALL SVGs from brilliance_v2/svg (repo root, or the main checkout
+// Copies classification SVGs from brilliance_v2/svg (repo root, or the main checkout
 // when run inside a worktree) to public/icons/ and writes manifest.json. Never fails.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'public', 'icons');
+const FILES = ['book', 'brilliant', 'great_find', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'missed_win', 'blunder', 'forced'].map((n) => n + '.svg');
 
 const roots = [root];
 try {
@@ -19,7 +20,7 @@ const src = roots.map((r) => path.join(r, 'brilliance_v2', 'svg')).find((d) => f
 fs.mkdirSync(out, { recursive: true });
 const copied = [];
 if (src) {
-  for (const f of fs.readdirSync(src).filter((n) => n.toLowerCase().endsWith('.svg'))) {
+  for (const f of FILES) {
     const from = path.join(src, f);
     if (fs.existsSync(from)) {
       fs.copyFileSync(from, path.join(out, f));

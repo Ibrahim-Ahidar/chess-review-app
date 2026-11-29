@@ -16,6 +16,8 @@ import { hashGame } from './hash';
 import { isTerminal, terminalAnalysis } from './terminal';
 import { isBookPosition, openingFor } from './openings';
 import { winPercentWhite } from './winprob';
+import { EngineClient } from '../engine/EngineClient';
+import { getPool } from '../engine/EnginePool';
 
 export interface ReviewInput {
   startFen: string;
@@ -182,7 +184,7 @@ export function reviewGame(
   onProgress?: (p: ReviewProgress) => void,
 ): { promise: Promise<GameReview>; cancel: () => void } {
   let cancelled = false;
-  let current: { cancel: () => void } | null = null;
+  let cancelPool: () => void = () => undefined;
 
   const promise = (async (): Promise<GameReview> => {
     const g = new Chess(input.startFen);
@@ -194,39 +196,88 @@ export function reviewGame(
       fens.push(g.fen());
     }
     const total = fens.length;
-    const positions: PositionAnalysis[] = [];
+    const positions: (PositionAnalysis | undefined)[] = new Array(total).fill(undefined);
     const moves: MoveReview[] = [];
     let bookSoFar = true;
 
+    // Book prefix: positions 0..k-1 only matter as "before" of book moves, so use a lower depth.
+    let k = 0;
+    while (k + 1 < total && isBookPosition(fens[k + 1])) k++;
+    const BOOK_DEPTH = 12;
+    const depthFor = (i: number) =>
+      settings.mode === 'depth' ? (i < k ? Math.min(settings.depth, BOOK_DEPTH) : settings.depth) : undefined;
+
+    // Engine lanes: a pool in the browser, otherwise the single engine given.
+    const lanes: AnalysisEngine[] = engine instanceof EngineClient && typeof Worker !== 'undefined' ? getPool(settings).engines : [engine];
+    const handles = new Set<{ cancel: () => void }>();
+    cancelPool = () => {
+      for (const h of handles) h.cancel();
+    };
+
+    const todo: number[] = [];
     for (let i = 0; i < total; i++) {
-      if (cancelled) throw new Error('cancelled');
-      let pa: PositionAnalysis;
-      if (isTerminal(fens[i])) pa = terminalAnalysis(fens[i]);
-      else {
-        const h = engine.analyze(fens[i], {
-          depth: settings.mode === 'depth' ? settings.depth : undefined,
-          movetime: settings.mode === 'time' ? settings.movetime : undefined,
-          multipv: settings.multipv,
-        });
-        current = h;
-        pa = await h.promise;
-        current = null;
-        if (cancelled) throw new Error('cancelled');
-      }
-      positions.push(pa);
-      let move: MoveReview | undefined;
-      if (i > 0) {
-        const prev = moves[i - 2] ?? null;
-        move = reviewSingleMove(fens[i - 1], ucis[i - 1], positions[i - 1], pa, prev, bookSoFar);
-        move.ply = i;
-        if (!move.isBook) bookSoFar = false;
-        moves.push(move);
-      }
-      onProgress?.({ done: i + 1, total, move, position: pa });
+      if (isTerminal(fens[i])) positions[i] = terminalAnalysis(fens[i]);
+      else todo.push(i);
     }
 
+    let emitted = 0;
+    const emit = () => {
+      while (emitted < total && positions[emitted]) {
+        const i = emitted;
+        const pa = positions[i] as PositionAnalysis;
+        let move: MoveReview | undefined;
+        if (i > 0) {
+          const prev = moves[i - 2] ?? null;
+          move = reviewSingleMove(fens[i - 1], ucis[i - 1], positions[i - 1] as PositionAnalysis, pa, prev, bookSoFar);
+          move.ply = i;
+          if (!move.isBook) bookSoFar = false;
+          moves.push(move);
+        }
+        emitted++;
+        onProgress?.({ done: emitted, total, move, position: pa });
+      }
+    };
+
+    // Workers pull small contiguous chunks in game order: warm hash inside a chunk, and the
+    // finished prefix advances steadily so progress stays smooth.
+    const CHUNK = 3;
+    let cursor = 0;
+    const lane = async (eng: AnalysisEngine) => {
+      for (;;) {
+        if (cancelled) throw new Error('cancelled');
+        const from = cursor;
+        if (from >= todo.length) return;
+        cursor = from + CHUNK;
+        for (const i of todo.slice(from, from + CHUNK)) {
+          if (cancelled) throw new Error('cancelled');
+          const h = eng.analyze(fens[i], {
+            depth: depthFor(i),
+            movetime: settings.mode === 'time' ? settings.movetime : undefined,
+            multipv: settings.multipv,
+          });
+          handles.add(h);
+          try {
+            positions[i] = await h.promise;
+          } finally {
+            handles.delete(h);
+          }
+          if (cancelled) throw new Error('cancelled');
+          emit();
+        }
+      }
+    };
+    emit(); // leading terminal positions (rare)
+    try {
+      await Promise.all(lanes.map((l) => lane(l)));
+    } catch (e) {
+      cancelled = true;
+      cancelPool();
+      throw e;
+    }
+    emit();
+
     extendBook(moves);
-    const winsWhite = positions.map((p) => winPercentWhite(p.lines[0]?.score ?? { type: 'cp', value: 0 }));
+    const winsWhite = (positions as PositionAnalysis[]).map((p) => winPercentWhite(p.lines[0]?.score ?? { type: 'cp', value: 0 }));
     const acc = moves.map((m) => m.accuracy);
     const counts = { w: emptyCounts(), b: emptyCounts() };
     for (const m of moves) counts[m.color][m.classification]++;
@@ -237,7 +288,7 @@ export function reviewGame(
       meta: input.meta,
       sans: input.sans,
       moves,
-      positions,
+      positions: positions as PositionAnalysis[],
       summary: {
         accuracy,
         counts,
@@ -253,7 +304,7 @@ export function reviewGame(
     promise,
     cancel: () => {
       cancelled = true;
-      current?.cancel();
+      cancelPool();
     },
   };
 }

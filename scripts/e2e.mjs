@@ -24,10 +24,14 @@ const ok = (c, msg) => {
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-await ctx.addInitScript((d) => {
+await ctx.addInitScript(([d, mp]) => {
   if (!localStorage.getItem('chess-review-settings'))
-    localStorage.setItem('chess-review-settings', JSON.stringify({ mode: 'depth', depth: d, movetime: 1000, threads: Math.max(1, (navigator.hardwareConcurrency || 4) - 1), hash: 256, multipv: 3 }));
-}, DEPTH);
+    localStorage.setItem('chess-review-settings', JSON.stringify({ mode: 'depth', depth: d, movetime: 1000, threads: Math.max(1, (navigator.hardwareConcurrency || 4) - 1), hash: 256, multipv: mp }));
+}, [DEPTH, Number(process.env.E2E_MPV || 3)]);
+if (process.env.E2E_POOL) {
+  const [n, threads] = process.env.E2E_POOL.split('x').map(Number);
+  await ctx.addInitScript((o) => { window.__POOL = o; }, { n, threads });
+}
 const page = await ctx.newPage();
 page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text().slice(0, 200)));
@@ -53,6 +57,8 @@ console.log(`review wall time (depth ${DEPTH}): ${wall.toFixed(1)} s`);
 const build = await page.evaluate(() => window.__engine?.build);
 const notes = await page.evaluate(() => window.__engine?.notes);
 console.log('engine build:', build, JSON.stringify(notes));
+console.log('TIMING depth=' + DEPTH + ' pool=' + (process.env.E2E_POOL || 'auto') + ' total=' + wall.toFixed(1) + 's');
+console.log('pool:', await page.evaluate(() => window.__pool?.describe?.()));
 ok(!!build, 'engine loaded');
 
 ok((await page.getByTestId('movelist').getByTestId('cicon').count()) >= 46, 'all 46 moves show an icon');
