@@ -12,6 +12,7 @@ interface Job {
   infinite?: boolean;
   multipvOverride?: number;
   cancelled: boolean;
+  uciOptions?: Record<string, string | number | boolean>;
 }
 
 /** Convert a UCI pv into SAN, stopping at the first illegal move. */
@@ -168,6 +169,26 @@ export class EngineClient implements AnalysisEngine {
     return { promise, cancel: () => this.cancelJob(job) };
   }
 
+  /** Pick a move with custom UCI options (strength limits) for `movetime` ms. Resolves to a UCI move or null. */
+  bestMove(fen: string, uciOptions: Record<string, string | number | boolean>, movetime: number) {
+    let job!: Job;
+    const promise = new Promise<string | null>((resolve, reject) => {
+      job = {
+        fen,
+        opts: { movetime },
+        uciOptions,
+        multipvOverride: 1,
+        resolve: (a) => resolve(a.bestMove),
+        reject,
+        cancelled: false,
+      };
+    });
+    if (isTerminal(fen)) return { promise: Promise.resolve(null), cancel: () => undefined };
+    this.queue.push(job);
+    void this.pump();
+    return { promise, cancel: () => this.cancelJob(job) };
+  }
+
   /** Infinite analysis that preempts the queue. Returns stop(). */
   startInfinite(fen: string, multipv: number, onUpdate: (a: PositionAnalysis) => void): () => void {
     const job: Job = {
@@ -234,6 +255,7 @@ export class EngineClient implements AnalysisEngine {
     this.lines.clear();
     const mp = job.multipvOverride ?? job.opts.multipv ?? this.opts.multipv;
     this.send(`setoption name MultiPV value ${mp}`);
+    if (job.uciOptions) for (const [k, v] of Object.entries(job.uciOptions)) this.send(`setoption name ${k} value ${v}`);
     this.send(`position fen ${job.fen}`);
     if (job.infinite) this.send('go infinite');
     else if (job.opts.movetime) this.send(`go movetime ${job.opts.movetime}`);

@@ -13,6 +13,7 @@ import { EvalGraph } from './EvalGraph';
 import { MoveList } from './MoveList';
 import { CoachPanel, type RetryState } from './CoachPanel';
 import { OpeningExplorer } from './OpeningExplorer';
+import { PlayEngine } from './PlayEngine';
 import { EnginePanel } from './EnginePanel';
 import { SummaryCard } from './SummaryCard';
 import type { ReviewJob } from './InputPage';
@@ -52,6 +53,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
   const [live, setLive] = useState<PositionAnalysis | null>(null);
   const [pending, setPending] = useState(0);
   const [retry, setRetry] = useState<RetryState | null>(null);
+  const [playing, setPlaying] = useState(false);
   const reviewSettings = review?.settings ?? preloaded?.settings ?? settings;
   const curRef = useRef(cur);
   curRef.current = cur;
@@ -356,7 +358,11 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
         <button className="link" onClick={() => setFlipped((f) => !f)} data-testid="flip" title="Flip board (F)">
           Flip
         </button>
+        <button className="link" onClick={() => setPlaying(true)} data-testid="play-from-here" title="Play against Stockfish from this position">
+          Play from here
+        </button>
       </header>
+      {playing && <PlayEngine startFen={cur.fen} onExit={() => setPlaying(false)} />}
       {reviewing && (
         <div className="progress" data-testid="progress">
           <div className="bar" style={{ width: `${pct}%` }} />
