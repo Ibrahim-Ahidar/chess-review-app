@@ -25,3 +25,22 @@ export function useSettings(): [EngineSettings, (s: EngineSettings) => void] {
   }, [s]);
   return [s, setS];
 }
+
+export type SettingsTab = 'simple' | 'advanced';
+const TAB_KEY = 'chess-review-settings-tab';
+
+export function loadSettingsTab(): SettingsTab {
+  try {
+    return localStorage.getItem(TAB_KEY) === 'advanced' ? 'advanced' : 'simple';
+  } catch {
+    return 'simple';
+  }
+}
+
+export function saveSettingsTab(t: SettingsTab) {
+  try {
+    localStorage.setItem(TAB_KEY, t);
+  } catch {
+    /* ignore */
+  }
+}
