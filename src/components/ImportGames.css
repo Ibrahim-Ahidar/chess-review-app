@@ -1,0 +1,11 @@
+.import-games { margin-top: 24px; padding-top: 16px; border-top: 1px solid rgba(128, 128, 128, 0.3); }
+.import-games h2 { font-size: 1rem; margin: 0 0 8px; }
+.import-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.import-row input { flex: 1; min-width: 140px; }
+.import-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.import-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.import-main { flex: 1; min-width: 120px; }
+.import-meta { font-size: 0.85em; }
+.import-res { width: 3.2em; font-weight: 600; }
+.import-res.win { color: #4caf50; }
+.import-res.loss { color: #e05555; }

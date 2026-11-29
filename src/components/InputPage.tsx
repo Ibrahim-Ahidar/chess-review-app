@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { EngineSettings, GameMeta } from '../types';
 import { parseGameInput } from '../lib/parse';
 import { SettingsPanel } from './SettingsPanel';
+import { ImportGames } from './ImportGames';
 
 export interface ReviewJob {
   startFen: string;
@@ -51,8 +52,8 @@ export function InputPage({ settings, onSettings, onStart, onHistory }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
-  const go = () => {
-    const r = parseGameInput(text);
+  const go = (src: string = text, mySide: 'w' | 'b' | null = side, names?: [string, string]) => {
+    const r = parseGameInput(src);
     if (!r.ok) {
       setError(r.error);
       return;
@@ -67,9 +68,9 @@ export function InputPage({ settings, onSettings, onStart, onHistory }: Props) {
       sans: r.sans,
       fenOnly: r.isFenOnly,
       meta: {
-        white: white.trim() || r.headers.White || 'White',
-        black: black.trim() || r.headers.Black || 'Black',
-        mySide: side,
+        white: names?.[0] || white.trim() || r.headers.White || 'White',
+        black: names?.[1] || black.trim() || r.headers.Black || 'Black',
+        mySide,
         startFen: r.startFen,
         headers: r.headers,
       },
@@ -125,7 +126,7 @@ export function InputPage({ settings, onSettings, onStart, onHistory }: Props) {
           </fieldset>
         </div>
         <div className="input-row">
-          <button className="primary" data-testid="review-btn" onClick={go}>
+          <button className="primary" data-testid="review-btn" onClick={() => go()}>
             Review
           </button>
           <button
@@ -143,6 +144,13 @@ export function InputPage({ settings, onSettings, onStart, onHistory }: Props) {
           </button>
         </div>
         {showSettings && <SettingsPanel s={settings} onChange={onSettings} />}
+        <ImportGames
+          onPick={(g) => {
+            setText(g.pgn);
+            setSide(g.userColor);
+            go(g.pgn, g.userColor, [g.white, g.black]);
+          }}
+        />
       </main>
     </div>
   );
