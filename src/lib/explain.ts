@@ -1,5 +1,5 @@
 import { Chess, type Color, type Square } from 'chess.js';
-import type { Classification, PvLine, Score } from '../types';
+import type { Classification, Coach, CoachTag, PvLine, Score } from '../types';
 import { CLASSIFICATION_INFO } from '../types';
 import { findFork, hangingPieces, threatenedPieces, materialBalance, other, PIECE_NAME, PIECE_VALUE, playLine, see, withTurn } from './material';
 import { winPercent } from './winprob';
@@ -128,8 +128,176 @@ function threatSentence(fenAfter: string, pv: string[], color: Color): string | 
   }
 }
 
-/** Plain-English explanation of one move. Rule based; 1-2 sentences. */
+/** Plain-English explanation of one move (the joined text of the structured coach). */
 export function explainMove(inp: ExplainInput): string {
+  return explainMoveFull(inp).text;
+}
+
+function sansOf(fen: string, ucis: string[], max = 6): string[] {
+  const out: string[] = [];
+  try {
+    const g = new Chess(fen);
+    for (const u of ucis.slice(0, max)) out.push(uciMove(g, u).san);
+  } catch {
+    /* stop at the first illegal move */
+  }
+  return out;
+}
+
+/** Eval from the mover's point of view in plain words. */
+function povText(s: Score, color: Color): string {
+  const m = mateIn(s, color);
+  if (m !== null) return m > 0 ? `mate in ${m} for you` : `mate in ${Math.abs(m)} for your opponent`;
+  const pawns = (color === 'w' ? s.value : -s.value) / 100;
+  return (pawns >= 0 ? '+' : '') + pawns.toFixed(1);
+}
+
+function cheapestAttacker(fen: string, square: Square, by: Color): string | null {
+  try {
+    const g = new Chess(fen);
+    const at = g.attackers(square, by).map((q) => ({ q, t: g.get(q)!.type }));
+    if (!at.length) return null;
+    at.sort((a, b) => PIECE_VALUE[a.t] - PIECE_VALUE[b.t]);
+    return `the ${PIECE_NAME[at[0].t]} on ${at[0].q}`;
+  } catch {
+    return null;
+  }
+}
+
+/** What the engine's best move achieves, as short sentences plus tags. */
+function bestWhy(inp: ExplainInput): { sentences: string[]; tags: CoachTag[] } {
+  const sentences: string[] = [];
+  const tags: CoachTag[] = [];
+  if (!inp.bestMove) return { sentences, tags };
+  try {
+    const g = new Chess(inp.fenBefore);
+    const mv = uciMove(g, inp.bestMove);
+    const foe = other(inp.color);
+    const before = new Set(threatenedPieces(inp.fenBefore, foe).map(threatKey));
+    const fresh = threatenedPieces(g.fen(), foe).filter((t) => !before.has(threatKey(t)));
+    if (mv.captured && see(inp.fenBefore, mv.to as Square) >= 1) tags.push('free_piece');
+    if (mv.san.endsWith('#')) sentences.push('It is checkmate.');
+    else if (fresh.length) {
+      const t = fresh[0];
+      sentences.push(`It attacks the ${PIECE_NAME[t.piece]} on ${t.square}${t.kind === 'weaker' ? ` with a ${PIECE_NAME[t.attacker]}` : ' and nothing defends it'}.`);
+      tags.push('threat');
+    } else if (mv.san.endsWith('+')) {
+      sentences.push('It gives check and keeps the initiative.');
+      tags.push('threat');
+    }
+    const hang = hangingPieces(inp.fenBefore, inp.color);
+    const moved = hang.find((h) => h.square === mv.from);
+    if (moved) {
+      sentences.push(`It also moves your ${PIECE_NAME[moved.piece]} on ${mv.from} out of attack.`);
+      tags.push('take_back');
+    } else if (hang.length && !hangingPieces(g.fen(), inp.color).some((h) => h.square === hang[0].square)) {
+      sentences.push(`It saves your ${PIECE_NAME[hang[0].piece]} on ${hang[0].square}, which was hanging.`);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { sentences, tags };
+}
+
+/** Structured explanation of one move, plus its plain text for older consumers. */
+export function explainMoveFull(inp: ExplainInput): { text: string; coach: Coach } {
+  const coach = buildCoach(inp);
+  return { text: [coach.headline, ...(coach.wrong ?? []), ...(coach.better ?? [])].join(' '), coach };
+}
+
+function buildCoach(inp: ExplainInput): Coach {
+  const { color, classification: c } = inp;
+  const label = CLASSIFICATION_INFO[c].label;
+  const core = explainCore(inp);
+  const negative = c === 'inaccuracy' || c === 'mistake' || c === 'miss' || c === 'blunder';
+  const bestSan = inp.bestMove ? sanOf(inp.fenBefore, inp.bestMove) : null;
+  const playedIsBest = inp.bestMove === inp.uci;
+  const tags = new Set<CoachTag>();
+  const lines: { label: string; sans: string[] }[] = [];
+  let wrong: string[] | undefined;
+  let better: string[] = [];
+  let headline: string;
+
+  if (negative) {
+    headline = `${inp.san} is ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label.toLowerCase()}.`;
+    const bestAt = core.indexOf(' Best was ');
+    const reason = (bestAt >= 0 ? core.slice(label.length + 2, bestAt) : core.slice(label.length + 2)).trim();
+    wrong = reason ? [reason] : [];
+    if (bestAt >= 0) better.push(core.slice(bestAt + 1).trim());
+    const hang = newlyHanging(inp);
+    if (hang.length) {
+      const by = cheapestAttacker(inp.fenAfter, hang[0].square, other(color));
+      if (by) wrong.push(`It is attacked by ${by}.`);
+      tags.add('free_piece');
+    }
+    const pv = inp.afterLines?.[0]?.uci ?? inp.topLines.find((l) => l.uci[0] === inp.uci)?.uci.slice(1) ?? [];
+    const ref = sansOf(inp.fenAfter, pv, 5);
+    if (ref.length) {
+      lines.push({ label: `After ${inp.san}`, sans: ref });
+      tags.add('threat');
+    }
+    wrong.push(
+      `Evaluation went from ${povText(inp.evalBefore, color)} to ${povText(inp.evalAfter, color)} (win chance ${Math.round(inp.winBefore)}% to ${Math.round(inp.winAfter)}%).`,
+    );
+    if (bestSan && !playedIsBest) {
+      const w = bestWhy(inp);
+      better.push(...w.sentences);
+      w.tags.forEach((t) => tags.add(t));
+      const bl = sansOf(inp.fenBefore, inp.topLines[0]?.uci ?? [inp.bestMove!], 6);
+      if (bl.length) lines.push({ label: `Better: ${bestSan}`, sans: bl });
+    }
+    if (c === 'miss' && bestSan) tags.add('free_piece');
+  } else {
+    headline = core;
+    const myLine = inp.topLines.find((l) => l.uci[0] === inp.uci) ?? (playedIsBest ? inp.topLines[0] : undefined);
+    const sans = myLine ? sansOf(inp.fenBefore, myLine.uci, 6) : [];
+    if (sans.length > 1) lines.push({ label: 'Main line', sans });
+    if (c !== 'book' && c !== 'forced') {
+      const why = bestWhy({ ...inp, bestMove: inp.uci });
+      better.push(...why.sentences);
+      why.tags.forEach((t) => tags.add(t));
+      const mate = myLine ? mateIn(myLine.score, color) : null;
+      if (mate !== null && mate > 0) better.push(`This keeps a forced mate in ${mate}.`);
+      const second = inp.topLines[1];
+      if (playedIsBest && second && winPercent(inp.topLines[0].score, color) - winPercent(second.score, color) >= 15) {
+        better.push('Every other move is clearly worse, so this was the only move that holds.');
+      }
+    }
+  }
+
+  const bestLine = inp.topLines[0];
+  const second = inp.topLines[1];
+  const third = inp.topLines[2];
+  const bw = bestLine ? winPercent(bestLine.score, color) : 50;
+  if (c !== 'book' && c !== 'forced') {
+    if (second && second.uci[0] !== inp.uci) {
+      const sw = winPercent(second.score, color);
+      const sSan = sansOf(inp.fenBefore, second.uci, 5);
+      const dup = !!bestSan && sSan[0] === bestSan;
+      if (bw - sw <= 4 && sSan.length && !dup && second.uci[0] !== inp.bestMove) {
+        tags.add('alternative');
+        better.push(`${sSan[0]} is almost as good (${povText(second.score, color)}).`);
+        lines.push({ label: `Also good: ${sSan[0]}`, sans: sSan });
+      } else if (playedIsBest && bw - sw >= 15) tags.add('critical');
+    }
+    if (third && Math.abs(bw - winPercent(third.score, color)) >= 30) tags.add('sharp');
+  }
+  if ([inp.evalBefore, inp.evalAfter, bestLine?.score].some((s) => s && s.type === 'mate')) tags.add('mate');
+  const bm = bestLine ? mateIn(bestLine.score, color) : null;
+  if (c !== 'book' && ((bm !== null && bm > 0) || (bw >= 92 && inp.winBefore >= 80))) tags.add('fast_win');
+
+  return {
+    headline,
+    wrong: wrong && wrong.length ? wrong : undefined,
+    better: better.length ? better : undefined,
+    line: lines.length ? lines : undefined,
+    tags: [...tags],
+  };
+}
+
+/** Rule-based core sentence(s) of one move. */
+function explainCore(inp: ExplainInput): string {
+
   const { classification: c, color, uci, san } = inp;
   const label = CLASSIFICATION_INFO[c].label;
   const bestSan = inp.bestMove ? sanOf(inp.fenBefore, inp.bestMove) : null;

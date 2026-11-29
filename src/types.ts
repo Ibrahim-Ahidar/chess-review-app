@@ -54,6 +54,18 @@ export const CLASSIFICATION_INFO: Record<Classification, { label: string; symbol
   forced: { label: 'Forced', symbol: '⚡', color: '#97af8b', iconFile: 'forced.svg' },
 };
 
+export type CoachTag = 'threat' | 'free_piece' | 'mate' | 'fast_win' | 'critical' | 'sharp' | 'alternative' | 'take_back';
+
+export interface Coach {
+  headline: string;
+  /** what went wrong, concrete sentences */
+  wrong?: string[];
+  /** what to do instead, or what the move achieves */
+  better?: string[];
+  line?: { label: string; sans: string[] }[];
+  tags?: CoachTag[];
+}
+
 export interface MoveReview {
   /** 1-based ply */
   ply: number;
@@ -78,6 +90,8 @@ export interface MoveReview {
   /** 0-100 */
   accuracy: number;
   explanation: string;
+  /** structured coach explanation (older cached reviews lack it) */
+  coach?: Coach;
   /** engine lines for fenBefore */
   topLines: PvLine[];
   isBook: boolean;
