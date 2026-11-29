@@ -76,6 +76,7 @@ export function reviewSingleMove(
   }
 
   const explanation = explainMove({
+    afterLines: analysisAfter.lines,
     fenBefore,
     fenAfter,
     uci,
