@@ -56,7 +56,17 @@ export const CLASSIFICATION_INFO: Record<Classification, { label: string; symbol
 
 export type CoachTag = 'threat' | 'free_piece' | 'mate' | 'fast_win' | 'critical' | 'sharp' | 'alternative' | 'take_back';
 
+/** The main chess idea a coach explanation is about. */
+export type CoachIdea =
+  | 'mate_allowed' | 'missed_mate' | 'hanging' | 'material' | 'missed_material'
+  | 'fork' | 'pin' | 'skewer' | 'discovered' | 'back_rank' | 'double_attack' | 'threat'
+  | 'center' | 'development' | 'castling' | 'king_safety' | 'open_file' | 'outpost' | 'activity'
+  | 'bad_bishop' | 'doubled_pawns' | 'isolated_pawn' | 'passed_pawn' | 'initiative'
+  | 'good_move';
+
 export interface Coach {
+  /** the main idea behind the explanation */
+  idea?: CoachIdea;
   headline: string;
   /** what went wrong, concrete sentences */
   wrong?: string[];

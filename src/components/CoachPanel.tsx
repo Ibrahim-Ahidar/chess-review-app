@@ -123,7 +123,7 @@ export function CoachPanel({ node, analyzing, onPlayLine, retry, canRetry, onRet
           )}
           {coach.better && coach.better.length > 0 && (
             <div className="coach-sec better">
-              <h4>{coach.wrong ? 'Better was' : 'Why it works'}</h4>
+              <h4>{coach.wrong ? 'What to do instead' : 'Why it works'}</h4>
               {coach.better.map((t, i) => (
                 <p key={i}>{t}</p>
               ))}
