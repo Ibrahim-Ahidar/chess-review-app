@@ -46,6 +46,15 @@ function materialPhrase(n: number): string {
   return 'a pawn';
 }
 
+function edgePhrase(bal: number): string {
+  const n = Math.round(bal);
+  if (n >= 9) return 'a huge material edge';
+  if (n >= 5) return 'a big material edge';
+  if (n >= 3) return 'an extra piece';
+  if (n === 2) return 'a two-pawn edge';
+  return 'an extra pawn';
+}
+
 function mateIn(s: Score, color: Color): number | null {
   if (s.type !== 'mate') return null;
   const v = color === 'w' ? s.value : -s.value;
@@ -67,9 +76,9 @@ function bestTail(inp: ExplainInput, bestSan: string): string {
     /* ignore */
   }
   const bw = best ? winPercent(best.score, color) : 50;
-  const bal = materialBalance(fenBefore, color);
+  const bal = best ? materialBalance(playLine(fenBefore, best.uci, 4), color) : materialBalance(fenBefore, color);
   if (capture) return `Best was ${bestSan}, which wins the ${capture}.`;
-  if (bal >= 1 && bw >= 55) return `Best was ${bestSan}, which keeps the extra ${bal >= 3 ? 'material' : bal >= 2 ? 'pawns' : 'pawn'}.`;
+  if (bal >= 1 && bw >= 55) return `Best was ${bestSan}, which keeps ${edgePhrase(bal)}.`;
   if (bw >= 80) return `Best was ${bestSan}, which keeps a winning position.`;
   if (bw >= 60) return `Best was ${bestSan}, which keeps an advantage.`;
   if (bw >= 40) return `Best was ${bestSan}, which keeps the balance.`;
@@ -117,6 +126,7 @@ export function explainMove(inp: ExplainInput): string {
     if (fork) parts.push(`Forks the ${fork.targets.map((t) => PIECE_NAME[t.piece]).join(' and the ')}.`);
     else if (mv.isKingsideCastle() || mv.isQueensideCastle()) parts.push('Castles to safety.');
     else if (gives) parts.push('Gives check.');
+    if (c === 'best' && !playedIsBest && bestSan) parts.push(`${bestSan} is equally strong.`);
     if (c === 'best') return `Best move${parts.length ? '. ' + parts.join(' ') : ', the engine\'s top choice.'}`;
     const lead = c === 'excellent' ? 'Excellent move' : 'Good move';
     return `${lead}.${parts.length ? ' ' + parts.join(' ') : ''}${bestSan && !playedIsBest ? ` The engine slightly prefers ${bestSan}.` : ''}`;
@@ -137,17 +147,42 @@ export function explainMove(inp: ExplainInput): string {
     }
   }
 
+  // opponent's best reply to the played move, from the engine PV
+  const playedLine = inp.topLines.find((l) => l.uci[0] === uci);
+  const replyUci = playedLine?.uci[1] ?? null;
+  let replySan: string | null = null;
+  let replyMv: ReturnType<Chess['move']> | null = null;
+  if (replyUci) {
+    try {
+      const rg = new Chess(inp.fenAfter);
+      replyMv = uciMove(rg, replyUci);
+      replySan = replyMv.san;
+    } catch {
+      /* ignore */
+    }
+  }
+
   if (mateAgainst !== null && mateAgainst > 0) {
-    reasons.push(`This allows mate in ${mateAgainst}.`);
+    reasons.push(`This allows mate in ${mateAgainst}${replySan ? `, starting with ${replySan}` : ''}.`);
   } else {
     const hang = newlyHanging(inp);
     if (hang.length) {
       const h = hang[0];
-      reasons.push(`This hangs ${article(PIECE_NAME[h.piece])} on ${h.square}.`);
+      let defended = false;
+      try {
+        defended = new Chess(inp.fenAfter).attackers(h.square, color).length > 0;
+      } catch {
+        /* ignore */
+      }
+      reasons.push(
+        defended
+          ? `This leaves the ${PIECE_NAME[h.piece]} on ${h.square} en prise, and you come out behind in the exchange.`
+          : `This leaves the ${PIECE_NAME[h.piece]} on ${h.square} undefended.`,
+      );
     }
   }
   if (!reasons.length && bestMate !== null && bestMate > 0 && !playedIsBest) {
-    reasons.push(`This misses a forced mate in ${bestMate}.`);
+    reasons.push(`You missed mate in ${bestMate}${bestSan ? ` with ${bestSan}` : ''}.`);
   }
   if (!reasons.length && bestMv) {
     const bestFork = (() => {
@@ -157,20 +192,35 @@ export function explainMove(inp: ExplainInput): string {
         return null;
       }
     })();
-    if (bestMv.captured && !mv.captured && see(inp.fenBefore, bestMv.to as Square) >= 2) {
-      reasons.push(`This misses a chance to win the ${PIECE_NAME[bestMv.captured]} on ${bestMv.to}.`);
+    if (bestMv.captured && !mv.captured && see(inp.fenBefore, bestMv.to as Square) >= 1) {
+      reasons.push(`You could have won the ${PIECE_NAME[bestMv.captured]} with ${bestMv.san}.`);
     } else if (bestFork) {
-      reasons.push(`This misses a fork: ${bestMv.san} attacks the ${bestFork.targets.map((t) => PIECE_NAME[t.piece]).join(' and the ')}.`);
+      reasons.push(`You missed a fork: ${bestMv.san} attacks the ${bestFork.targets.map((t) => PIECE_NAME[t.piece]).join(' and the ')}.`);
     }
   }
-  if (!reasons.length) {
-    // material along the opponent's best reply line
-    const line = inp.topLines.find((l) => l.uci[0] === uci);
-    if (line) {
-      const after = materialBalance(playLine(inp.fenBefore, line.uci, 4), color);
-      const loss = materialBalance(inp.fenBefore, color) - after;
-      if (loss >= 1) reasons.push(`This loses ${materialPhrase(loss)}.`);
+  if (!reasons.length && replySan && playedLine) {
+    const replyFork = (() => {
+      try {
+        const rg = new Chess(inp.fenAfter);
+        const m = uciMove(rg, replyUci!);
+        return findFork(rg.fen(), m.to);
+      } catch {
+        return null;
+      }
+    })();
+    const loss = materialBalance(inp.fenAfter, color) - materialBalance(playLine(inp.fenAfter, playedLine.uci.slice(1), 2), color);
+    if (loss >= 1) reasons.push(`After ${replySan} you lose ${materialPhrase(loss)}.`);
+    else if (replyFork) {
+      reasons.push(`After ${replySan} your opponent forks your ${replyFork.targets.map((t) => PIECE_NAME[t.piece]).join(' and ')}.`);
+    } else if (replyMv && replyMv.san.endsWith('+') && winPercent(inp.evalAfter, color) < 40) {
+      reasons.push(`After ${replySan} your opponent seizes the initiative with check.`);
     }
+  }
+  if (!reasons.length && playedLine) {
+    const bestLine0 = inp.topLines[0];
+    const pb = materialBalance(playLine(inp.fenBefore, playedLine.uci, 4), color);
+    const bb = bestLine0 ? materialBalance(playLine(inp.fenBefore, bestLine0.uci, 4), color) : pb;
+    if (bb - pb >= 1) reasons.push(`Along the best lines this costs you ${materialPhrase(bb - pb)}.`);
   }
   if (!reasons.length) {
     // opponent's reply could fork? check king safety instead
@@ -187,15 +237,22 @@ export function explainMove(inp: ExplainInput): string {
     }
   }
   if (!reasons.length) {
-    reasons.push(
-      c === 'miss'
-        ? "This lets your opponent's mistake go unpunished."
-        : c === 'inaccuracy'
-          ? 'This is not the most accurate.'
-          : 'This gives your opponent a better position.',
-    );
+    const wb = inp.winBefore;
+    const wa = inp.winAfter;
+    const detail =
+      wb >= 60 && wa >= 50
+        ? 'This lets part of your advantage slip.'
+        : wb >= 60
+          ? 'This throws away your advantage and lets your opponent back into the game.'
+          : wb >= 40 && wa < 40
+            ? 'This lets your opponent take over the initiative.'
+            : wa < 25
+              ? 'This makes your difficult position even worse.'
+              : 'This is less accurate than the alternatives.';
+    const withReply = replySan && wa < 50 && wb - wa >= 5 ? `After ${replySan} your opponent is better. ` : '';
+    reasons.push(c === 'miss' ? "This lets your opponent's mistake go unpunished." : withReply + detail);
   }
-  if (c === 'miss' && !reasons[0].startsWith('This misses') && !reasons[0].includes('Missed')) {
+  if (c === 'miss' && !reasons[0].startsWith('You missed') && !reasons[0].startsWith('You could')) {
     reasons[0] = "You missed the chance to punish your opponent's mistake. " + reasons[0];
   }
   const tail = bestSan && !playedIsBest ? ' ' + bestTail(inp, bestSan) : '';

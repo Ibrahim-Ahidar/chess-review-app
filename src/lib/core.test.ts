@@ -3,6 +3,7 @@ import { parseGameInput } from './parse';
 import { winPercentCp, winPercentWhite } from './winprob';
 import { moveAccuracy, gameAccuracy, estimateRating } from './accuracy';
 import { classifyMove } from './classify';
+import { explainMove } from './explain';
 import type { PositionAnalysis, PvLine } from '../types';
 
 const ONE_LINE = `1. b3 e5 2. Bb2 Nc6 3. Nf3 d6 4. e4 Nf6 5. Nc3 Bg4 6. Bc4 Bxf3 7. Qxf3 Be7 8. O-O-O O-O 9. Kb1 b6 10. Bd5 Nb4 11. Bxa8 Qxa8 12. Ba3 Nxe4 13. Qxe4 Qxe4 14. Nxe4 Nd5 15. Bb2 f6 16. h4 h5 17. g3 g6 18. d4 Kh7 19. a4 Nb4 20. dxe5 fxe5 21. Nc3 Rxf2 22. Rhf1 Rxf1 23. Rxf1 Bf8`;
@@ -176,5 +177,29 @@ describe('classifyMove (synthetic)', () => {
     const before = pa(START, [line(1, 20, 'e2e4'), line(2, 20, 'd2d4')]);
     const r = classifyMove({ fenBefore: START, fenAfter: AFTER_E4, uci: 'e2e4', color: 'w', before, after: pa(AFTER_E4, [line(1, 20, 'e7e5')]), bookSoFar: true });
     expect(r.classification).toBe('book');
+  });
+});
+
+describe('great / explanations', () => {
+  const CAP = '4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1';
+  const CAP_AFTER = '4k3/8/8/3Q4/8/8/8/4K3 b - - 0 1';
+  const before = pa(CAP, [line(1, 300, 'd1d5'), line(2, -300, 'e1e2'), line(3, -400, 'e1f2')]);
+  const base = { fenBefore: CAP, fenAfter: CAP_AFTER, uci: 'd1d5', color: 'w' as const, before, after: pa(CAP_AFTER, [line(1, 300, 'e8d7')]), bookSoFar: false };
+  it('does not award great for a free capture', () => {
+    expect(classifyMove(base).classification).not.toBe('great');
+  });
+  it('does not award great for a recapture', () => {
+    expect(classifyMove({ ...base, prevCaptureSquare: 'd5' }).classification).not.toBe('great');
+  });
+  it('names the hanging piece and square', () => {
+    const fb = '1r2k3/8/8/8/8/2B5/8/4K3 w - - 0 1';
+    const fa = '1r2k3/8/8/8/8/8/1B6/4K3 b - - 0 1';
+    const text = explainMove({
+      fenBefore: fb, fenAfter: fa, uci: 'c3b2', san: 'Bb2', color: 'w', classification: 'blunder',
+      winBefore: 50, winAfter: 10, winLoss: 40, evalBefore: { type: 'cp', value: 0 }, evalAfter: { type: 'cp', value: -400 },
+      bestMove: 'c3d4', topLines: [line(1, 0, 'c3d4'), line(2, -400, 'c3b2')],
+    });
+    expect(text).toContain('bishop on b2');
+    expect(text).toContain('Bd4');
   });
 });

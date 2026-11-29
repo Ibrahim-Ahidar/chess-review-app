@@ -2,7 +2,7 @@ import { Chess, type Color, type Square } from 'chess.js';
 import type { Classification, PositionAnalysis, PvLine, Score } from '../types';
 import { winPercent } from './winprob';
 import { isBookPosition } from './openings';
-import { isSacrifice } from './material';
+import { isSacrifice, see } from './material';
 
 export interface ClassifyInput {
   fenBefore: string;
@@ -82,8 +82,11 @@ export function classifyMove(inp: ClassifyInput): ClassifyResult {
   }
 
   // great
-  const trivialRecapture = !!inp.prevCaptureSquare && inp.prevCaptureSquare === uci.slice(2, 4) && g.get(uci.slice(2, 4) as Square) !== undefined;
-  if (winLoss <= 2 && othersBestWin !== null && bestWin < 95 && !trivialRecapture) {
+  const toSq = uci.slice(2, 4) as Square;
+  const trivialRecapture = !!inp.prevCaptureSquare && inp.prevCaptureSquare === toSq && g.get(toSq) !== undefined;
+  // plain capture that wins material (free piece or favourable exchange): not "great"
+  const freeCapture = g.get(toSq) !== undefined && g.get(toSq)!.color !== color && see(inp.fenBefore, toSq) >= 1;
+  if (winLoss <= 2 && othersBestWin !== null && bestWin < 95 && !trivialRecapture && !freeCapture) {
     const gap = playedWin - othersBestWin;
     if (
       gap >= 10 ||
@@ -95,6 +98,12 @@ export function classifyMove(inp: ClassifyInput): ClassifyResult {
   }
 
   if (playedIsTop) return res('best');
+  // essentially equal to the engine's top move
+  if (playedLine && best && winLoss < 0.5) {
+    const a = playedLine.score;
+    const b = best.score;
+    if (a.type === 'cp' && b.type === 'cp' && Math.abs(a.value - b.value) <= 10) return res('best');
+  }
 
   // allows a forced mate that did not exist before
   const bestMated = evalMateAgainst(evalBefore, color);
