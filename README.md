@@ -27,6 +27,10 @@ Lower the depth (e.g. 10-12) for faster reviews; raise it for more accuracy. Cha
 
 `node_modules/stockfish` is copied to `public/engine/` by `scripts/copy-engine.mjs` (runs on `npm install` via postinstall; rerun `node scripts/copy-engine.mjs` manually if needed) together with a `manifest.json` listing the builds. The app tries the multi-threaded build (needs `crossOriginIsolated`, enabled by COOP/COEP headers in `vite.config.ts`) and falls back to the single-threaded build automatically. `public/engine` is generated and git-ignored.
 
+## Custom sounds
+
+Optional: put `move`, `capture`, `check`, `castle`, `promote`, `game-end`, `notify` (`.mp3`, `.ogg` or `.wav`) in `public/sounds/` to replace the built-in synthesized wooden sounds; missing files fall back to synthesis, and the folder is git-ignored.
+
 ## Offline
 
 All assets (engine, fonts, pieces, sounds synthesized with Web Audio) are local. After the first `npm install` no network is needed.
