@@ -133,6 +133,7 @@ export function extendBook(moves: MoveReview[]): MoveReview[] {
   const mark = (m: MoveReview) => {
     m.isBook = true;
     m.classification = 'book';
+    m.explanation = 'Book move. A standard opening move.';
   };
   for (;;) {
     let found = -1;
