@@ -3,7 +3,7 @@ import type { AnalyzeOptions, EngineSettings, GameReview, MoveReview, PositionAn
 import { CLASSIFICATION_INFO } from '../types';
 import { GameTree, type TreeNode } from '../state/tree';
 import { getEngine } from '../hooks/engine';
-import { playSound, soundFor } from '../hooks/sound';
+import { playClassification, playSound, soundFor } from '../hooks/sound';
 import { hashGame } from '../lib/hash';
 import { getReview, saveReview } from '../lib/cache';
 import { reviewGame, reviewSingleMove } from '../lib/reviewGame';
@@ -142,7 +142,11 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     (n: TreeNode, silent = false) => {
       setCur(n);
       setRetry(null);
-      if (!silent && n.parent) playSound(soundFor(n.san));
+      if (!silent && n.parent) {
+        playSound(soundFor(n.san));
+        const cls = n.review?.classification;
+        if (cls) setTimeout(() => playClassification(cls), 180);
+      }
     },
     [],
   );
