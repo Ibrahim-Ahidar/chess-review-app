@@ -39,6 +39,10 @@ function lineFor(lines: PvLine[], uci: string): PvLine | undefined {
   return lines.find((l) => l.uci[0] === uci);
 }
 
+const START_EPD = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
+const OPENING_MAX_LOSS = 5;
+const OPENING_MAX_MOVE = 6; // full moves treated as "the opening"
+
 /** Classify one move. Pure function over engine results; see PROMPT.md section 4. */
 export function classifyMove(inp: ClassifyInput): ClassifyResult {
   const { color, uci, before, after } = inp;
@@ -55,7 +59,12 @@ export function classifyMove(inp: ClassifyInput): ClassifyResult {
 
   const g = new Chess(inp.fenBefore);
   const legalCount = g.moves().length;
-  const isBook = inp.bookSoFar && isBookPosition(inp.fenAfter);
+  const inDb = isBookPosition(inp.fenAfter);
+  // First move from the start position: every legal first move is book. Otherwise any move landing in
+  // the DB is book (transpositions), unless it clearly loses ground after having left the DB earlier.
+  const firstMove = inp.fenBefore.split(' ').slice(0, 4).join(' ') === START_EPD;
+  const isBook = firstMove || (inDb && (inp.bookSoFar || winLoss <= OPENING_MAX_LOSS));
+  const openingPly = g.moveNumber() <= OPENING_MAX_MOVE;
 
   const res = (classification: Classification): ClassifyResult => ({
     classification,
@@ -119,6 +128,8 @@ export function classifyMove(inp: ClassifyInput): ClassifyResult {
   }
   if (winLoss <= 2) return res('excellent');
   if (winLoss <= 5) return res('good');
+  // opening: reasonable moves (small loss, or one of the engine's top lines) are never inaccuracies
+  if (openingPly && (winLoss <= 10 || (!!playedLine && lines.indexOf(playedLine) < 3 && winLoss <= 12))) return res('good');
   if (winLoss <= 10) return res('inaccuracy');
   if (winLoss <= 20) return res('mistake');
   return res('blunder');

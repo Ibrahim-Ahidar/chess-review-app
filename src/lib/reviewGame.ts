@@ -205,7 +205,7 @@ export function reviewGame(
     while (k + 1 < total && isBookPosition(fens[k + 1])) k++;
     const BOOK_DEPTH = 12;
     const depthFor = (i: number) =>
-      settings.mode === 'depth' ? (i < k ? Math.min(settings.depth, BOOK_DEPTH) : settings.depth) : undefined;
+      settings.mode === 'depth' ? (i < k - 1 ? Math.min(settings.depth, BOOK_DEPTH) : settings.depth) : undefined;
 
     // Engine lanes: a pool in the browser, otherwise the single engine given.
     const lanes: AnalysisEngine[] = engine instanceof EngineClient && typeof Worker !== 'undefined' ? getPool(settings).engines : [engine];

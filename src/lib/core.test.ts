@@ -242,3 +242,40 @@ describe('extendBook fallback', () => {
     expect(bad.filter((m: any) => m.isBook).length).toBe(6);
   });
 });
+
+describe('opening book labelling', () => {
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const fenAfterMove = async (fen: string, uci: string) => {
+    const { Chess } = await import('chess.js');
+    const g = new Chess(fen);
+    g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
+    return g.fen();
+  };
+  it('labels every first move as book, even with bookSoFar false and a worse engine eval', async () => {
+    for (const uci of ['e2e4', 'd2d4', 'c2c4', 'g1f3', 'g2g3', 'b2b3', 'a2a3']) {
+      const after = await fenAfterMove(START, uci);
+      const before = pa(START, [line(1, 40, 'e2e4'), line(2, 35, 'd2d4'), line(3, -30, uci)]);
+      const r = classifyMove({ fenBefore: START, fenAfter: after, uci, color: 'w', before, after: pa(after, [line(1, 30, 'e7e5')]), bookSoFar: false });
+      expect(r.classification).toBe('book');
+    }
+  });
+  it('labels a transposition into the DB as book even after leaving it earlier', async () => {
+    const f1 = await fenAfterMove(START, 'e2e4');
+    const f2 = await fenAfterMove(f1, 'e7e5');
+    const before = pa(f1, [line(1, 20, 'e7e5'), line(2, 20, 'c7c5')]);
+    const r = classifyMove({ fenBefore: f1, fenAfter: f2, uci: 'e7e5', color: 'b', before, after: pa(f2, [line(1, 20, 'g1f3')]), bookSoFar: false });
+    expect(r.classification).toBe('book');
+  });
+  it('never calls a small-loss opening move an inaccuracy', () => {
+    const before = pa(AFTER_E4, [line(1, -20, 'e7e5'), line(2, -10, 'c7c5'), line(3, 70, 'a7a6')]);
+    const r = classifyMove({ fenBefore: AFTER_E4, fenAfter: 'x', uci: 'a7a6', color: 'b', before, after: pa('x', [line(1, 90, 'g1f3')]), bookSoFar: false });
+    expect(r.winLoss).toBeGreaterThan(5);
+    expect(r.winLoss).toBeLessThanOrEqual(10);
+    expect(r.classification).toBe('good');
+  });
+  it('still flags a real opening blunder', () => {
+    const before = pa(AFTER_E4, [line(1, -20, 'e7e5'), line(2, -10, 'c7c5'), line(3, 800, 'd8h4')]);
+    const r = classifyMove({ fenBefore: AFTER_E4, fenAfter: 'x', uci: 'd8h4', color: 'b', before, after: pa('x', [line(1, 800, 'g1f3')]), bookSoFar: false });
+    expect(['mistake', 'blunder']).toContain(r.classification);
+  });
+});
