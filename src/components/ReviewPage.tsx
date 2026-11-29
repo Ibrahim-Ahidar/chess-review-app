@@ -213,7 +213,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tree, mine, progress.done, review],
   );
-  const anchorPly = tree.mainlineAnchor(cur).ply;
+  const anchorPly = tree.gameAnchor(cur).ply;
   const nextMoment = moments.find((n) => n.ply > anchorPly);
   const prevMoment = [...moments].reverse().find((n) => n.ply < anchorPly);
 
@@ -277,6 +277,12 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     select(curRef.current === n || !tree.get(curRef.current.id) ? p : curRef.current, true);
     bump();
   };
+
+  const undoSide = () => {
+    if (!tree.inSideLine(cur) || cur.children.length) return;
+    del(cur);
+  };
+  const fullMove = (n: TreeNode) => parseInt(n.fen.split(' ')[5] ?? '1', 10) || 1;
 
   const r: MoveReview | undefined = cur.review;
   const canRetry = !!r && BAD.includes(r.classification) && tree.isProtected(cur) && (!mine || cur.color === mine);
@@ -364,6 +370,20 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
         </div>
         <div className="side-col">
           {review && <SummaryCard review={review} white={meta.white} black={meta.black} elapsed={elapsed} />}
+          {tree.inSideLine(cur) && (
+            <div className="sideline-banner" data-testid="sideline-banner" role="status">
+              <span>Trying a line from move {fullMove(tree.gameAnchor(cur))}</span>
+              <span className="grow" />
+              {cur.children.length === 0 && (
+                <button data-testid="undo-side" onClick={undoSide} title="Undo last move of this line">
+                  Undo
+                </button>
+              )}
+              <button className="primary" data-testid="back-main" onClick={() => select(tree.gameAnchor(cur))}>
+                Back to game
+              </button>
+            </div>
+          )}
           <CoachPanel
             node={cur}
             analyzing={analyzing}
@@ -374,11 +394,6 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
             onShowAnswer={() => setRetry((x) => (x ? { ...x, shown: true } : x))}
             onExitRetry={() => setRetry(null)}
           />
-          {!tree.isMainline(cur) && (
-            <button className="primary" data-testid="back-main" onClick={() => select(tree.mainlineAnchor(cur))}>
-              Back to main line
-            </button>
-          )}
           <EnginePanel on={liveOn} setOn={setLiveOn} live={live} paused={reviewing || pending > 0} node={cur} onPlayLine={playLine} />
           <MoveList tree={tree} cur={cur} onSelect={goto} onDelete={del} />
           {cur.review && (

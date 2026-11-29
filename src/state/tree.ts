@@ -101,6 +101,18 @@ export class GameTree {
     return n.ply <= this.fixedMain && this.isMainline(n);
   }
 
+  /** Is this node inside a side line (off the original game)? Always false when there is no fixed game. */
+  inSideLine(n: TreeNode): boolean {
+    return this.fixedMain > 0 && !this.isProtected(n);
+  }
+
+  /** Nearest ancestor (or self) that belongs to the original game. */
+  gameAnchor(n: TreeNode): TreeNode {
+    let c = n;
+    while (!this.isProtected(c) && c.parent) c = c.parent;
+    return c;
+  }
+
   /** Delete the node and everything below it. Returns the node to select afterwards. */
   remove(n: TreeNode): TreeNode {
     const p = n.parent;

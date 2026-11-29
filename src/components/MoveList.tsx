@@ -63,11 +63,13 @@ function Line({ first, cur, onSelect, onDelete, tree, depth }: { first: TreeNode
     n = next;
   }
   return (
-    <div className="variation" data-testid="variation" style={{ marginLeft: 8 }}>
+    <div className="variation" data-testid="variation" style={{ marginLeft: 8 + depth * 6 }}>
       <button className="var-del" title="Delete this variation" data-testid="var-delete" onClick={() => onDelete(first)}>
         ×
       </button>
+      <span className="var-br">(</span>
       {out}
+      <span className="var-br">)</span>
     </div>
   );
 }
