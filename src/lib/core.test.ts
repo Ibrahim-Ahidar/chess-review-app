@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseGameInput } from './parse';
 import { winPercentCp, winPercentWhite } from './winprob';
 import { moveAccuracy, gameAccuracy, estimateRating } from './accuracy';
+import { Chess } from 'chess.js';
 import { classifyMove } from './classify';
 import { explainMove } from './explain';
 import type { PositionAnalysis, PvLine } from '../types';
@@ -277,5 +278,45 @@ describe('opening book labelling', () => {
     const before = pa(AFTER_E4, [line(1, -20, 'e7e5'), line(2, -10, 'c7c5'), line(3, 800, 'd8h4')]);
     const r = classifyMove({ fenBefore: AFTER_E4, fenAfter: 'x', uci: 'd8h4', color: 'b', before, after: pa('x', [line(1, 800, 'g1f3')]), bookSoFar: false });
     expect(['mistake', 'blunder']).toContain(r.classification);
+  });
+});
+
+describe('miss / brilliant / great rules', () => {
+  const mv = (fen: string, uci: string) => new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }) && (() => {
+    const g = new Chess(fen);
+    g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    return g.fen();
+  })();
+  const pvLine = (multipv: number, cp: number, uci: string[]): PvLine => ({ multipv, depth: 14, score: { type: 'cp', value: cp }, uci, san: [] });
+
+  it('labels a big missed chance as miss when the mover is still fine', () => {
+    const before = pa(MID, [line(1, 500, 'e1g1'), line(2, 30, 'a2a3')]);
+    const r = classifyMove({ fenBefore: MID, fenAfter: 'x', uci: 'a2a3', color: 'w', before, after: pa('x', [line(1, 30, 'a7a6')]), prevClassification: 'blunder', bookSoFar: false });
+    expect(r.winLoss).toBeGreaterThan(25);
+    expect(r.classification).toBe('miss');
+  });
+  it('keeps blunder when the same missed chance leaves the mover clearly worse', () => {
+    const before = pa(MID, [line(1, 500, 'e1g1'), line(2, -400, 'a2a3')]);
+    const r = classifyMove({ fenBefore: MID, fenAfter: 'x', uci: 'a2a3', color: 'w', before, after: pa('x', [line(1, -400, 'a7a6')]), prevClassification: 'blunder', bookSoFar: false });
+    expect(r.classification).toBe('blunder');
+  });
+  it('labels a sound queen sacrifice leading to mate as brilliant', () => {
+    const fen = '5r1k/6pp/8/3Q2N1/8/8/8/6K1 w - - 0 1';
+    const after = mv(fen, 'd5g8');
+    const before = pa(fen, [pvLine(1, 500, ['d5g8', 'f8g8', 'g5f7']), pvLine(2, 480, ['g5f7'])]);
+    const r = classifyMove({ fenBefore: fen, fenAfter: after, uci: 'd5g8', color: 'w', before, after: pa(after, [pvLine(1, 500, ['f8g8', 'g5f7'])]), bookSoFar: false });
+    expect(r.classification).toBe('brilliant');
+  });
+  it('does not call a quiet pawn move brilliant when another piece was already hanging', () => {
+    const fen = '4k3/8/8/4p3/3N4/8/7P/4K3 w - - 0 1';
+    const after = mv(fen, 'h2h3');
+    const before = pa(fen, [pvLine(1, 300, ['h2h3', 'e5d4']), pvLine(2, 280, ['d4b5'])]);
+    const r = classifyMove({ fenBefore: fen, fenAfter: after, uci: 'h2h3', color: 'w', before, after: pa(after, [pvLine(1, 300, ['e5d4', 'e1d2'])]), bookSoFar: false });
+    expect(r.classification).not.toBe('brilliant');
+  });
+  it('labels the only good move as great', () => {
+    const before = pa(MID, [line(1, 30, 'e1g1'), line(2, -300, 'd1c2'), line(3, -400, 'a2a3')]);
+    const r = classifyMove({ fenBefore: MID, fenAfter: 'x', uci: 'e1g1', color: 'w', before, after: pa('x', [line(1, 30, 'a7a6')]), bookSoFar: false });
+    expect(r.classification).toBe('great');
   });
 });

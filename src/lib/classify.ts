@@ -84,7 +84,7 @@ export function classifyMove(inp: ClassifyInput): ClassifyResult {
   const othersBestWin = others.length ? Math.max(...others.map((l) => winPercent(l.score, color))) : null;
 
   // brilliant
-  if (winLoss <= 2 && bestWin < 97 && playedWin >= 50 && playedWin >= bestWin - 2) {
+  if (winLoss <= 2 && bestWin < 98 && playedWin >= 50 && playedWin >= bestWin - 2) {
     const pvAfter = (playedLine ?? best)?.uci.slice(1) ?? [];
     const to = uci.slice(2, 4) as Square;
     if (isSacrifice(inp.fenBefore, inp.fenAfter, color, to, pvAfter)) return res('brilliant');
@@ -97,11 +97,8 @@ export function classifyMove(inp: ClassifyInput): ClassifyResult {
   const freeCapture = g.get(toSq) !== undefined && g.get(toSq)!.color !== color && see(inp.fenBefore, toSq) >= 1;
   if (winLoss <= 2 && othersBestWin !== null && bestWin < 95 && !trivialRecapture && !freeCapture) {
     const gap = playedWin - othersBestWin;
-    if (
-      gap >= 10 ||
-      (othersBestWin < 40 && playedWin >= 45) ||
-      (othersBestWin >= 40 && othersBestWin <= 60 && playedWin >= 70)
-    ) {
+    // only move that holds: alternatives fall from a good position to a bad one
+    if (gap >= 8 || (playedWin >= 50 && othersBestWin < 35)) {
       return res('great');
     }
   }
@@ -118,12 +115,10 @@ export function classifyMove(inp: ClassifyInput): ClassifyResult {
   const bestMated = evalMateAgainst(evalBefore, color);
   if (evalMateAgainst(evalAfter, color) && !bestMated) return res('blunder');
 
-  if (
-    (inp.prevClassification === 'mistake' || inp.prevClassification === 'blunder') &&
-    winLoss > 5 &&
-    winLoss <= 20 &&
-    bestWin >= 60
-  ) {
+  // miss: the mover had a real chance (opponent just erred, or the best line was clearly winning)
+  // and did not take it, but is not left clearly worse (that stays a mistake/blunder)
+  const prevBad = inp.prevClassification === 'mistake' || inp.prevClassification === 'blunder';
+  if (playedWin >= 45 && ((prevBad && winLoss > 5 && bestWin >= 55) || (bestWin >= 70 && winLoss > 15))) {
     return res('miss');
   }
   if (winLoss <= 2) return res('excellent');

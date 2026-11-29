@@ -148,18 +148,21 @@ export function playLine(fen: string, ucis: string[], plies = ucis.length): Ches
 }
 
 /**
- * Did `color`'s move (already played, `fenAfter`) sacrifice material? True if a mover piece worth
- * >= 3 (or the moved piece itself, if worth >= 3) can be captured at a profit by the opponent
- * and the material balance of `color` along `pv` (opponent's best continuation, 4 plies) is still
- * below the balance before the move.
+ * Did `color`'s move (already played, `fenAfter`) sacrifice material? The sacrificed piece (worth >= 3)
+ * must be the moved piece or a piece that was not already hanging before the move, and the material
+ * balance of `color` after playing `pv` (up to 8 plies, whatever exists) must be >= 2 below the balance
+ * before the move. A pv shorter than 2 plies is not trusted.
  */
 export function isSacrifice(fenBefore: string, fenAfter: string, color: Color, movedTo: Square, pv: string[]): boolean {
-  const hanging = hangingPieces(fenAfter, color).filter((h) => PIECE_VALUE[h.piece] >= 3 || h.square === movedTo);
-  const sacrificable = hanging.filter((h) => PIECE_VALUE[h.piece] >= 3);
+  if (pv.length < 2) return false;
+  const hangingBefore = new Set(hangingPieces(fenBefore, color).map((h) => h.square));
+  const sacrificable = hangingPieces(fenAfter, color).filter(
+    (h) => PIECE_VALUE[h.piece] >= 3 && (h.square === movedTo || !hangingBefore.has(h.square)),
+  );
   if (sacrificable.length === 0) return false;
   const before = materialBalance(fenBefore, color);
-  const after = materialBalance(playLine(fenAfter, pv, 4), color);
-  return after < before;
+  const after = materialBalance(playLine(fenAfter, pv, 8), color);
+  return before - after >= 2;
 }
 
 export interface Threat {
