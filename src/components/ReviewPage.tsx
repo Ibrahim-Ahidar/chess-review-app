@@ -52,7 +52,6 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
   const [pending, setPending] = useState(0);
   const [retry, setRetry] = useState<RetryState | null>(null);
   const reviewSettings = review?.settings ?? preloaded?.settings ?? settings;
-  const inflight = useRef(new Map<number, () => void>());
   const curRef = useRef(cur);
   curRef.current = cur;
 
@@ -147,50 +146,73 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     [],
   );
 
-  // lazy analysis of explore nodes
+  // Queue-based analysis of side-line nodes. Moving on never cancels a pending node;
+  // newest node is processed first, and analyses are reused as the next node's parent analysis.
+  const queue = useRef<TreeNode[]>([]);
+  const pendingIds = useRef(new Set<number>());
+  const running = useRef(false);
+  const alive = useRef(true);
+  const curCancel = useRef<{ id: number; cancel: () => void } | null>(null);
+  const sideOpts = useCallback((): AnalyzeOptions => {
+    const o = optsFor(reviewSettings);
+    if (o.depth) o.depth = Math.min(o.depth, 14);
+    if (o.movetime) o.movetime = Math.min(o.movetime, 1500);
+    return o;
+  }, [reviewSettings]);
+
+  const pump = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
+    try {
+      while (alive.current && queue.current.length) {
+        const n = queue.current.pop()!;
+        const p = n.parent;
+        if (!p || !tree.get(n.id) || n.review) {
+          pendingIds.current.delete(n.id);
+          continue;
+        }
+        const engine = getEngine(reviewSettings);
+        const o = sideOpts();
+        try {
+          for (const q of [p, n]) {
+            if (!q.analysis) {
+              const h = engine.analyze(q.fen, o);
+              curCancel.current = { id: n.id, cancel: h.cancel };
+              q.analysis = await h.promise;
+            }
+          }
+          n.review = reviewSingleMove(p.fen, n.uci, p.analysis!, n.analysis!, p.review ?? null, p.review?.isBook ?? p === tree.root);
+        } catch {
+          /* cancelled or node deleted */
+        }
+        curCancel.current = null;
+        pendingIds.current.delete(n.id);
+        setPending(queue.current.length);
+        bump();
+      }
+    } finally {
+      running.current = false;
+      setPending(queue.current.length);
+      bump();
+    }
+  }, [tree, reviewSettings, sideOpts, bump]);
+
   useEffect(() => {
     if (reviewing) return;
-    if (tree.isProtected(cur) || !cur.parent) return;
-    const n = cur;
-    if (n.review || inflight.current.has(n.id)) return;
-    const p = n.parent!;
-    const engine = getEngine(reviewSettings);
-    const o = optsFor(reviewSettings);
-    let dead = false;
-    setPending((x) => x + 1);
-    const cancels: (() => void)[] = [];
-    inflight.current.set(n.id, () => {
-      dead = true;
-      cancels.forEach((c) => c());
-    });
-    (async () => {
-      try {
-        if (!p.analysis) {
-          const h = engine.analyze(p.fen, o);
-          cancels.push(h.cancel);
-          p.analysis = await h.promise;
-        }
-        if (!n.analysis) {
-          const h = engine.analyze(n.fen, o);
-          cancels.push(h.cancel);
-          n.analysis = await h.promise;
-        }
-        n.review = reviewSingleMove(p.fen, n.uci, p.analysis, n.analysis, p.review ?? null, p.review?.isBook ?? p === tree.root);
-      } catch {
-        /* cancelled */
-      } finally {
-        inflight.current.delete(n.id);
-        setPending((x) => x - 1);
-        if (!dead) bump();
-      }
-    })();
-    return () => {
-      if (inflight.current.has(n.id)) {
-        inflight.current.get(n.id)!();
-        inflight.current.delete(n.id);
-      }
-    };
-  }, [cur, reviewing, reviewSettings, tree, bump]);
+    const path: TreeNode[] = [];
+    for (let c: TreeNode | null = cur; c && c.parent && !tree.isProtected(c); c = c.parent) path.unshift(c);
+    let added = false;
+    for (const n of path) {
+      if (n.review || pendingIds.current.has(n.id)) continue;
+      pendingIds.current.add(n.id);
+      queue.current.push(n);
+      added = true;
+    }
+    if (added) {
+      setPending(queue.current.length + 1);
+      void pump();
+    }
+  }, [cur, reviewing, tree, pump]);
 
   // live engine
   useEffect(() => {
@@ -200,12 +222,14 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     return () => stop();
   }, [liveOn, reviewing, pending, cur.fen, reviewSettings]);
 
-  useEffect(
-    () => () => {
-      inflight.current.forEach((c) => c());
-    },
-    [],
-  );
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      queue.current = [];
+      curCancel.current?.cancel();
+    };
+  }, []);
 
   const mine = meta.mySide;
   const moments = useMemo(
@@ -273,7 +297,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
 
   const del = (n: TreeNode) => {
     const p = tree.remove(n);
-    inflight.current.get(n.id)?.();
+    if (curCancel.current?.id === n.id) curCancel.current.cancel();
     select(curRef.current === n || !tree.get(curRef.current.id) ? p : curRef.current, true);
     bump();
   };
@@ -293,7 +317,8 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
   if (bestShown && r?.bestMove) arrows.push({ from: r.bestMove.slice(0, 2), to: r.bestMove.slice(2, 4), color: '#2e9d3c' });
   const boardFen = retry && cur.parent ? cur.parent.fen : cur.fen;
   const last = retry ? null : cur.parent ? { from: cur.from, to: cur.to, cls: r?.classification } : null;
-  const badge = !retry && r ? { square: cur.to, cls: r.classification } : null;
+  const waiting = !retry && !r && pendingIds.current.has(cur.id);
+  const badge = !retry && r ? { square: cur.to, cls: r.classification } : waiting ? { square: cur.to, cls: null } : null;
 
   const score: Score | null =
     live && live.fen === cur.fen && live.lines[0]
@@ -395,7 +420,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
             onExitRetry={() => setRetry(null)}
           />
           <EnginePanel on={liveOn} setOn={setLiveOn} live={live} paused={reviewing || pending > 0} node={cur} onPlayLine={playLine} />
-          <MoveList tree={tree} cur={cur} onSelect={goto} onDelete={del} />
+          <MoveList tree={tree} cur={cur} onSelect={goto} onDelete={del} pendingIds={pendingIds.current} />
           {cur.review && (
             <div className="muted small">
               {CLASSIFICATION_INFO[cur.review.classification].label}

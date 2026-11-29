@@ -16,7 +16,8 @@ interface Props {
   flipped: boolean;
   /** last move squares to highlight */
   last?: { from: string; to: string; cls?: Classification } | null;
-  badge?: { square: string; cls: Classification } | null;
+  /** cls null = analysis pending (spinner) */
+  badge?: { square: string; cls: Classification | null } | null;
   arrows?: BoardArrow[];
   /** return true if the move was accepted */
   onMove: (from: string, to: string, promotion?: string) => boolean;
@@ -107,8 +108,8 @@ export function Board({ fen, flipped, last, badge, arrows, onMove }: Props) {
               {children}
               {sel && targets.has(square) && <span className={'dot' + (targets.get(square) ? ' cap' : '')} />}
               {badge && badge.square === square && (
-                <span className="badge" data-testid="badge">
-                  <ClassIcon c={badge.cls} size={24} />
+                <span className="badge" data-testid={badge.cls ? 'badge' : 'badge-pending'}>
+                  {badge.cls ? <ClassIcon c={badge.cls} size={24} /> : <span className="spin" />}
                 </span>
               )}
             </div>

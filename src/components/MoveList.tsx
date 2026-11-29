@@ -7,6 +7,7 @@ interface Props {
   cur: TreeNode;
   onSelect: (n: TreeNode) => void;
   onDelete: (n: TreeNode) => void;
+  pendingIds?: Set<number>;
 }
 
 function moveNo(n: TreeNode): number {
@@ -14,7 +15,7 @@ function moveNo(n: TreeNode): number {
   return n.color === 'w' ? full : full - 1;
 }
 
-function Tok({ n, cur, onSelect, label }: { n: TreeNode; cur: TreeNode; onSelect: (n: TreeNode) => void; label?: string }) {
+function Tok({ n, cur, onSelect, label, pend }: { n: TreeNode; cur: TreeNode; onSelect: (n: TreeNode) => void; label?: string; pend?: Set<number> }) {
   const ref = useRef<HTMLSpanElement>(null);
   const active = n === cur;
   useEffect(() => {
@@ -37,7 +38,7 @@ function Tok({ n, cur, onSelect, label }: { n: TreeNode; cur: TreeNode; onSelect
       title={n.review ? `${n.review.classification}  ${scoreText(n.review.evalAfter)}` : undefined}
     >
       {label && <span className="tok-no">{label}</span>}
-      {n.review && <ClassIcon c={n.review.classification} size={15} />}
+      {n.review ? <ClassIcon c={n.review.classification} size={15} /> : pend?.has(n.id) ? <span className="spin small" data-testid="tok-pending" /> : null}
       <span className="tok-san">{n.san}</span>
       {n.review && <span className="tok-eval">{scoreText(n.review.evalAfter)}</span>}
     </span>
@@ -45,19 +46,19 @@ function Tok({ n, cur, onSelect, label }: { n: TreeNode; cur: TreeNode; onSelect
 }
 
 /** A variation line, rendered inline with nested variations. */
-function Line({ first, cur, onSelect, onDelete, tree, depth }: { first: TreeNode; cur: TreeNode; onSelect: Props['onSelect']; onDelete: Props['onDelete']; tree: GameTree; depth: number }) {
+function Line({ first, cur, onSelect, onDelete, tree, depth, pend }: { pend?: Set<number>; first: TreeNode; cur: TreeNode; onSelect: Props['onSelect']; onDelete: Props['onDelete']; tree: GameTree; depth: number }) {
   const out: React.ReactNode[] = [];
   let n: TreeNode | undefined = first;
   let firstTok = true;
   while (n) {
     const label = n.color === 'w' ? `${moveNo(n)}.` : firstTok ? `${moveNo(n)}...` : undefined;
-    out.push(<Tok key={n.id} n={n} cur={cur} onSelect={onSelect} label={label} />);
+    out.push(<Tok key={n.id} n={n} cur={cur} onSelect={onSelect} label={label} pend={pend} />);
     firstTok = false;
     const next: TreeNode | undefined = n.children[0];
     // alternatives to the next move
     if (next && n.children.length > 1) {
       for (const alt of n.children.slice(1)) {
-        out.push(<Line key={'v' + alt.id} first={alt} cur={cur} onSelect={onSelect} onDelete={onDelete} tree={tree} depth={depth + 1} />);
+        out.push(<Line key={'v' + alt.id} first={alt} cur={cur} onSelect={onSelect} onDelete={onDelete} tree={tree} depth={depth + 1} pend={pend} />);
       }
     }
     n = next;
@@ -74,7 +75,7 @@ function Line({ first, cur, onSelect, onDelete, tree, depth }: { first: TreeNode
   );
 }
 
-export function MoveList({ tree, cur, onSelect, onDelete }: Props) {
+export function MoveList({ tree, cur, onSelect, onDelete, pendingIds }: Props) {
   const rows: React.ReactNode[] = [];
   let row: { num: number; w?: TreeNode; b?: TreeNode } | null = null;
   const flush = () => {
@@ -83,8 +84,8 @@ export function MoveList({ tree, cur, onSelect, onDelete }: Props) {
     rows.push(
       <div className="mrow" key={'r' + (r.w?.id ?? r.b?.id)}>
         <span className="mnum">{r.num}.</span>
-        <div className="mcell">{r.w ? <Tok n={r.w} cur={cur} onSelect={onSelect} /> : <span className="tok-dots">…</span>}</div>
-        <div className="mcell">{r.b && <Tok n={r.b} cur={cur} onSelect={onSelect} />}</div>
+        <div className="mcell">{r.w ? <Tok n={r.w} cur={cur} onSelect={onSelect} pend={pendingIds} /> : <span className="tok-dots">…</span>}</div>
+        <div className="mcell">{r.b && <Tok n={r.b} cur={cur} onSelect={onSelect} pend={pendingIds} />}</div>
       </div>,
     );
     row = null;
@@ -104,7 +105,7 @@ export function MoveList({ tree, cur, onSelect, onDelete }: Props) {
     if (p.children.length > 1) {
       flush();
       for (const alt of p.children.slice(1)) {
-        rows.push(<Line key={'v' + alt.id} first={alt} cur={cur} onSelect={onSelect} onDelete={onDelete} tree={tree} depth={1} />);
+        rows.push(<Line key={'v' + alt.id} first={alt} cur={cur} onSelect={onSelect} onDelete={onDelete} tree={tree} depth={1} pend={pendingIds} />);
       }
     }
     p = m;

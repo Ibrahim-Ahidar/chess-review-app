@@ -146,3 +146,7 @@ fieldset.side { border: 1px solid var(--border); border-radius: 6px; display: fl
 .sideline-banner .grow{flex:1}
 .variation{border-left:2px solid #b8892b;padding-left:6px;margin:2px 0}
 .var-br{color:#b8892b;margin:0 2px}
+
+.spin { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 3px solid rgba(255,255,255,.35); border-top-color: #fff; background: rgba(40,40,40,.7); animation: spin .8s linear infinite; }
+.spin.small { width: 11px; height: 11px; border-width: 2px; border-color: rgba(128,128,128,.35); border-top-color: #888; background: none; vertical-align: middle; }
+@keyframes spin { to { transform: rotate(360deg); } }
