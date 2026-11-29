@@ -3,3 +3,5 @@ dist/
 .worktrees/
 *.log
 .env
+public/engine/
+*.tsbuildinfo

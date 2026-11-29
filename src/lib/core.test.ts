@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { parseGameInput } from './parse';
+import { winPercentCp, winPercentWhite } from './winprob';
+import { moveAccuracy, gameAccuracy, estimateRating } from './accuracy';
+import { classifyMove } from './classify';
+import type { PositionAnalysis, PvLine } from '../types';
+
+const ONE_LINE = `1. b3 e5 2. Bb2 Nc6 3. Nf3 d6 4. e4 Nf6 5. Nc3 Bg4 6. Bc4 Bxf3 7. Qxf3 Be7 8. O-O-O O-O 9. Kb1 b6 10. Bd5 Nb4 11. Bxa8 Qxa8 12. Ba3 Nxe4 13. Qxe4 Qxe4 14. Nxe4 Nd5 15. Bb2 f6 16. h4 h5 17. g3 g6 18. d4 Kh7 19. a4 Nb4 20. dxe5 fxe5 21. Nc3 Rxf2 22. Rhf1 Rxf1 23. Rxf1 Bf8`;
+
+const PER_LINE = `1. b3
+e5
+2. Bb2
+Nc6
+3. Nf3
+d6
+4. e4
+Nf6
+5. Nc3
+Bg4
+6. Bc4
+Bxf3
+7. Qxf3
+Be7
+8. O-O-O
+O-O
+9. Kb1
+b6
+10. Bd5
+Nb4
+11. Bxa8
+Qxa8
+12. Ba3
+Nxe4
+13. Qxe4
+Qxe4
+14. Nxe4
+Nd5
+15. Bb2
+f6
+16. h4
+h5
+17. g3
+g6
+18. d4
+Kh7
+19. a4
+Nb4
+20. dxe5
+fxe5
+21. Nc3
+Rxf2
+22. Rhf1
+Rxf1
+23. Rxf1
+Bf8`;
+
+describe('parseGameInput', () => {
+  it('parses the one-line test game', () => {
+    const r = parseGameInput(ONE_LINE);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.sans).toHaveLength(46);
+      expect(r.sans[45]).toBe('Bf8');
+    }
+  });
+  it('parses the one-move-per-line test game', () => {
+    const r = parseGameInput(PER_LINE);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.sans).toHaveLength(46);
+      expect(r.sans[45]).toBe('Bf8');
+    }
+  });
+  it('handles headers, comments, clocks, NAGs and variations', () => {
+    const pgn = `[Event "Test"]
+[White "Alice"]
+[Black "Bob"]
+[Result "1-0"]
+
+1. e4 {[%clk 0:03:00]} e5 $1 2. Nf3 (2. f4 exf4 3. Nf3) Nc6 {a comment} 3. Bb5 a6!? 1-0`;
+    const r = parseGameInput(pgn);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.sans).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6']);
+      expect(r.headers.White).toBe('Alice');
+    }
+  });
+  it('reports the illegal move number', () => {
+    const r = parseGameInput('1. e4 e5 2. Nf3 Nc6 3. Ke3 a6');
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.moveNumber).toBe(3);
+      expect(r.color).toBe('w');
+      expect(r.error).toContain('3.');
+    }
+  });
+  it('accepts FEN-only input', () => {
+    const r = parseGameInput('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1');
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.isFenOnly).toBe(true);
+      expect(r.sans).toHaveLength(0);
+    }
+  });
+});
+
+describe('winprob and accuracy', () => {
+  it('win% values', () => {
+    expect(winPercentCp(0)).toBeCloseTo(50, 5);
+    expect(winPercentCp(100)).toBeCloseTo(59.1, 0);
+    expect(winPercentCp(-100)).toBeCloseTo(40.9, 0);
+    expect(winPercentCp(1000)).toBeGreaterThan(97);
+    expect(winPercentWhite({ type: 'mate', value: 3 })).toBe(100);
+    expect(winPercentWhite({ type: 'mate', value: -3 })).toBe(0);
+  });
+  it('move accuracy', () => {
+    expect(moveAccuracy(0)).toBeCloseTo(100, 0);
+    expect(moveAccuracy(10)).toBeGreaterThan(55);
+    expect(moveAccuracy(10)).toBeLessThan(70);
+    expect(moveAccuracy(50)).toBeLessThan(15);
+    expect(moveAccuracy(100)).toBeGreaterThanOrEqual(0);
+  });
+  it('game accuracy is high for perfect play and lower with errors', () => {
+    const wins = new Array(21).fill(50);
+    const perfect = gameAccuracy(wins, new Array(20).fill(100), 'w');
+    expect(perfect).toBeGreaterThan(99);
+    const accs = new Array(20).fill(100);
+    accs[4] = 10;
+    expect(gameAccuracy(wins, accs, 'w')).toBeLessThan(perfect);
+    expect(estimateRating(95)).toBeGreaterThan(estimateRating(70));
+  });
+});
+
+function line(multipv: number, cp: number, uci: string): PvLine {
+  return { multipv, depth: 14, score: { type: 'cp', value: cp }, uci: [uci], san: [] };
+}
+function pa(fen: string, lines: PvLine[]): PositionAnalysis {
+  return { fen, depth: 14, lines, bestMove: lines[0].uci[0] };
+}
+
+const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+// Black to move, a quiet middlegame-ish position (not in book)
+const MID = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 9';
+
+describe('classifyMove (synthetic)', () => {
+  it('marks a move losing a lot of win% as a blunder', () => {
+    const after = 'x';
+    const before = pa(MID, [line(1, 50, 'e1g1'), line(2, 30, 'd1c2'), line(3, -700, 'f4g5')]);
+    const r = classifyMove({
+      fenBefore: MID,
+      fenAfter: after,
+      uci: 'f4g5',
+      color: 'w',
+      before,
+      after: pa(after, [line(1, 700, 'h7h6')]),
+      bookSoFar: false,
+    });
+    expect(r.classification).toBe('blunder');
+    expect(r.winLoss).toBeGreaterThan(20);
+  });
+  it('marks the engine top move as best (or better) with zero loss', () => {
+    const before = pa(MID, [line(1, 20, 'e1g1'), line(2, 15, 'd1c2'), line(3, 10, 'a2a3')]);
+    const r = classifyMove({ fenBefore: MID, fenAfter: 'x', uci: 'e1g1', color: 'w', before, after: pa('x', [line(1, 20, 'a7a6')]), bookSoFar: false });
+    expect(r.winLoss).toBe(0);
+    expect(['best', 'great', 'brilliant']).toContain(r.classification);
+  });
+  it('marks a small loss as good/excellent and a medium loss as inaccuracy', () => {
+    const before = pa(MID, [line(1, 100, 'e1g1'), line(2, 90, 'd1c2'), line(3, -20, 'a2a3')]);
+    const mk = (uci: string) =>
+      classifyMove({ fenBefore: MID, fenAfter: 'x', uci, color: 'w', before, after: pa('x', [line(1, 0, 'a7a6')]), bookSoFar: false });
+    expect(['excellent', 'good']).toContain(mk('d1c2').classification);
+    expect(['inaccuracy', 'mistake']).toContain(mk('a2a3').classification);
+  });
+  it('marks a book move when the position is in the opening book', () => {
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const before = pa(START, [line(1, 20, 'e2e4'), line(2, 20, 'd2d4')]);
+    const r = classifyMove({ fenBefore: START, fenAfter: AFTER_E4, uci: 'e2e4', color: 'w', before, after: pa(AFTER_E4, [line(1, 20, 'e7e5')]), bookSoFar: true });
+    expect(r.classification).toBe('book');
+  });
+});

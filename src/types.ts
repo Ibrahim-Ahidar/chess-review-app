@@ -1,0 +1,141 @@
+/** Shared types for the chess review core. All scores are from White's point of view. */
+
+export interface Score {
+  type: 'cp' | 'mate';
+  /** centipawns, or moves to mate (positive = White mates, negative = Black mates) */
+  value: number;
+}
+
+export interface PvLine {
+  multipv: number;
+  depth: number;
+  score: Score;
+  uci: string[];
+  san: string[];
+}
+
+export interface PositionAnalysis {
+  fen: string;
+  depth: number;
+  lines: PvLine[];
+  /** UCI best move or null if the position is terminal */
+  bestMove: string | null;
+}
+
+export type Classification =
+  | 'book'
+  | 'brilliant'
+  | 'great'
+  | 'best'
+  | 'excellent'
+  | 'good'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'miss'
+  | 'blunder'
+  | 'forced';
+
+/** Display order for summaries. */
+export const CLASSIFICATIONS: Classification[] = [
+  'brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder',
+];
+
+export const CLASSIFICATION_INFO: Record<Classification, { label: string; symbol: string; color: string }> = {
+  book: { label: 'Book', symbol: '\u{1F4D6}', color: '#a88865' },
+  brilliant: { label: 'Brilliant', symbol: '!!', color: '#1baca6' },
+  great: { label: 'Great', symbol: '!', color: '#5c8bb0' },
+  best: { label: 'Best', symbol: '★', color: '#98bc4a' },
+  excellent: { label: 'Excellent', symbol: '\u{1F44D}', color: '#98bc4a' },
+  good: { label: 'Good', symbol: '✓', color: '#97af8b' },
+  inaccuracy: { label: 'Inaccuracy', symbol: '?!', color: '#f7c631' },
+  mistake: { label: 'Mistake', symbol: '?', color: '#e58f2a' },
+  miss: { label: 'Miss', symbol: '✖', color: '#ff7769' },
+  blunder: { label: 'Blunder', symbol: '??', color: '#ca3431' },
+  forced: { label: 'Forced', symbol: '⚡', color: '#97af8b' },
+};
+
+export interface MoveReview {
+  /** 1-based ply */
+  ply: number;
+  moveNumber: number;
+  color: 'w' | 'b';
+  san: string;
+  uci: string;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fenAfter: string;
+  evalBefore: Score;
+  evalAfter: Score;
+  /** win% 0-100 from the mover's point of view */
+  winBefore: number;
+  winAfter: number;
+  /** max(0, win% of best - win% of played), mover POV */
+  winLoss: number;
+  bestMove: string | null;
+  bestSan: string | null;
+  classification: Classification;
+  /** 0-100 */
+  accuracy: number;
+  explanation: string;
+  /** engine lines for fenBefore */
+  topLines: PvLine[];
+  isBook: boolean;
+}
+
+export interface GameMeta {
+  white: string;
+  black: string;
+  mySide: 'w' | 'b' | null;
+  startFen: string;
+  headers: Record<string, string>;
+}
+
+export interface EngineSettings {
+  mode: 'depth' | 'time';
+  depth: number;
+  movetime: number;
+  threads: number;
+  hash: number;
+  multipv: number;
+}
+
+export function defaultSettings(): EngineSettings {
+  const hc = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
+  return { mode: 'depth', depth: 18, movetime: 1000, threads: Math.max(1, hc - 1), hash: 256, multipv: 3 };
+}
+
+export interface GameSummary {
+  accuracy: { w: number; b: number };
+  counts: { w: Record<Classification, number>; b: Record<Classification, number> };
+  rating: { w: number; b: number };
+  opening: { eco: string; name: string } | null;
+}
+
+export interface GameReview {
+  /** cache key (see lib/hash.ts) */
+  id: string;
+  meta: GameMeta;
+  sans: string[];
+  moves: MoveReview[];
+  /** length = plies + 1 */
+  positions: PositionAnalysis[];
+  summary: GameSummary;
+  settings: EngineSettings;
+  createdAt: number;
+}
+
+export interface AnalyzeOptions {
+  depth?: number;
+  movetime?: number;
+  multipv?: number;
+}
+
+/** Engine-agnostic interface used by the review pipeline. */
+export interface AnalysisEngine {
+  analyze(
+    fen: string,
+    opts: AnalyzeOptions,
+    onInfo?: (a: PositionAnalysis) => void,
+  ): { promise: Promise<PositionAnalysis>; cancel: () => void };
+}
