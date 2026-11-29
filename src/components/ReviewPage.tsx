@@ -12,6 +12,7 @@ import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
 import { MoveList } from './MoveList';
 import { CoachPanel, type RetryState } from './CoachPanel';
+import { OpeningExplorer } from './OpeningExplorer';
 import { EnginePanel } from './EnginePanel';
 import { SummaryCard } from './SummaryCard';
 import type { ReviewJob } from './InputPage';
@@ -420,6 +421,11 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
             onExitRetry={() => setRetry(null)}
           />
           <EnginePanel on={liveOn} setOn={setLiveOn} live={live} paused={reviewing || pending > 0} node={cur} onPlayLine={playLine} />
+          <OpeningExplorer
+            fen={cur.fen}
+            playedUci={tree.inSideLine(cur) ? undefined : cur.children[0]?.uci}
+            onPlay={(uci) => playLine(cur, { uci: [uci] } as unknown as PvLine)}
+          />
           <MoveList tree={tree} cur={cur} onSelect={goto} onDelete={del} pendingIds={pendingIds.current} />
           {cur.review && (
             <div className="muted small">

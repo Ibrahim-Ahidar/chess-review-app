@@ -1,0 +1,12 @@
+.opening-explorer { border: 1px solid var(--border, #3a3a3a); border-radius: 8px; overflow: hidden; }
+.oe-head { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; border-radius: 0; background: transparent; font-weight: 600; cursor: pointer; }
+.oe-sub { font-weight: 400; opacity: 0.6; font-size: 0.8em; }
+.oe-body { padding: 6px 8px; }
+.oe-cur { font-size: 0.85em; opacity: 0.85; margin-bottom: 4px; }
+.oe-list { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
+.oe-move { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; border: 0; background: transparent; padding: 3px 4px; cursor: pointer; }
+.oe-move:hover { background: rgba(127, 127, 127, 0.18); }
+.oe-move.played { font-weight: 600; }
+.oe-san { min-width: 3.2em; font-weight: 600; }
+.oe-name { flex: 1; font-size: 0.85em; opacity: 0.8; }
+.oe-tag { font-size: 0.7em; padding: 0 6px; border-radius: 8px; background: rgba(127, 127, 127, 0.3); }
