@@ -1,0 +1,9 @@
+.coach-summary { margin-top: 12px; border-top: 1px solid rgba(128, 128, 128, 0.3); padding-top: 10px; }
+.coach-summary h3 { margin: 0 0 6px; font-size: 14px; }
+.coach-summary .cs-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.coach-summary .cs-tab { cursor: pointer; padding: 3px 10px; border-radius: 12px; border: 1px solid rgba(128, 128, 128, 0.4); background: transparent; color: inherit; font-size: 12px; }
+.coach-summary .cs-tab.active { background: rgba(128, 128, 128, 0.25); font-weight: 600; }
+.coach-summary .cs-headline { font-weight: 600; margin: 0 0 6px; }
+.coach-summary p { margin: 0 0 6px; font-size: 13px; line-height: 1.45; }
+.coach-summary ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.4; }
+.coach-summary .cs-lessons-title { font-size: 12px; opacity: 0.7; margin-top: 6px; }

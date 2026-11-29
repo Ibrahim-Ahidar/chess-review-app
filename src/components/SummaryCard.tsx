@@ -1,6 +1,41 @@
+import { useMemo, useState } from 'react';
 import type { GameReview } from '../types';
 import { CLASSIFICATIONS, CLASSIFICATION_INFO } from '../types';
 import { ClassIcon, NamedIcon } from './common';
+import { summarizeGame } from '../lib/summary';
+import './SummaryCard.css';
+
+function CoachSummarySection({ review, white, black }: { review: GameReview; white: string; black: string }) {
+  const sums = useMemo(() => summarizeGame(review), [review]);
+  const [tab, setTab] = useState<'w' | 'b'>(review.meta.mySide ?? 'w');
+  const cur = sums[tab];
+  return (
+    <div className="coach-summary" data-testid="coach-summary">
+      <h3>Coach's summary</h3>
+      <div className="cs-tabs">
+        {(['w', 'b'] as const).map((t) => (
+          <button key={t} type="button" className={'cs-tab' + (tab === t ? ' active' : '')} onClick={() => setTab(t)}>
+            {t === 'w' ? white : black}
+          </button>
+        ))}
+      </div>
+      <p className="cs-headline">{cur.headline}</p>
+      {cur.paragraphs.map((p, i) => (
+        <p key={i}>{p}</p>
+      ))}
+      {cur.lessons.length > 0 && (
+        <>
+          <div className="cs-lessons-title">What to practice</div>
+          <ul>
+            {cur.lessons.map((l, i) => (
+              <li key={i}>{l}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Result icon and text from the PGN headers and last move, or null when the result is unknown. */
 function resultInfo(review: GameReview): { icon: string; text: string } | null {
@@ -65,6 +100,7 @@ export function SummaryCard({ review, white, black, elapsed }: { review: GameRev
           {s.opening.eco} {s.opening.name}
         </div>
       )}
+      <CoachSummarySection review={review} white={white} black={black} />
       {elapsed != null && (
         <div className="muted small" data-testid="review-time">
           Reviewed in {elapsed.toFixed(1)} s
