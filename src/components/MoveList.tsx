@@ -18,7 +18,14 @@ function Tok({ n, cur, onSelect, label }: { n: TreeNode; cur: TreeNode; onSelect
   const ref = useRef<HTMLSpanElement>(null);
   const active = n === cur;
   useEffect(() => {
-    if (active) ref.current?.scrollIntoView({ block: 'nearest' });
+    const el = ref.current;
+    if (!active || !el) return;
+    const box = el.closest('.movelist') as HTMLElement | null;
+    if (!box) return;
+    const br = box.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    if (er.top < br.top) box.scrollTop += er.top - br.top - 4;
+    else if (er.bottom > br.bottom) box.scrollTop += er.bottom - br.bottom + 4;
   }, [active]);
   return (
     <span

@@ -5,3 +5,5 @@ dist/
 .env
 public/engine/
 *.tsbuildinfo
+public/icons/
+brilliance_v2/

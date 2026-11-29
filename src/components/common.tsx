@@ -1,9 +1,26 @@
+import { useState } from 'react';
 import type { Classification, Score } from '../types';
 import { CLASSIFICATION_INFO } from '../types';
 import { formatScore } from '../lib/winprob';
 
 export function ClassIcon({ c, size = 18, title }: { c: Classification; size?: number; title?: string }) {
   const info = CLASSIFICATION_INFO[c];
+  const [failed, setFailed] = useState(false);
+  if (!failed) {
+    return (
+      <img
+        className="cicon cicon-img"
+        data-testid="cicon"
+        data-class={c}
+        title={title ?? info.label}
+        alt={info.label}
+        width={size}
+        height={size}
+        src={import.meta.env.BASE_URL + 'icons/' + info.iconFile}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
   return (
     <span
       className="cicon"

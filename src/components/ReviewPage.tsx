@@ -232,9 +232,12 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
       else if (e.key === 'ArrowRight') c.children[0] && goto(c.children[0]);
       else if (e.key === 'ArrowUp') goto(tree.root);
       else if (e.key === 'ArrowDown') goto(tree.end(c));
+      else if (e.key === 'Home') goto(tree.root);
+      else if (e.key === 'End') goto(tree.end(c));
       else if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
       else return;
       e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);

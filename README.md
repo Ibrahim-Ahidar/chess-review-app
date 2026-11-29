@@ -39,3 +39,5 @@ All assets (engine, fonts, pieces, sounds synthesized with Web Audio) are local.
 - `src/components/` React UI; `src/hooks/` engine, settings, sound
 - `src/styles/app.css` theme
 - `scripts/e2e.mjs` Playwright end-to-end test (`E2E_DEPTH=10 node scripts/e2e.mjs` while the dev server runs; uses installed Edge)
+
+Classification icons: put your icon pack in `brilliance_v2/svg/` and rerun `npm install` (or `node scripts/copy-icons.mjs`). The pack is not committed; without it the app falls back to colored symbols.

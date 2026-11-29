@@ -59,6 +59,7 @@ fieldset.side { border: 1px solid var(--border); border-radius: 6px; display: fl
 .dot { position: absolute; inset: 0; margin: auto; width: 28%; height: 28%; border-radius: 50%; background: rgba(0, 0, 0, 0.22); pointer-events: none; }
 .dot.cap { width: 90%; height: 90%; background: none; border: 5px solid rgba(0, 0, 0, 0.22); }
 .badge { position: absolute; top: -6px; right: -6px; z-index: 5; pointer-events: none; display: flex; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.cicon-img { background: none; object-fit: contain; border-radius: 0; }
 .cicon { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 800; flex: none; vertical-align: middle; }
 
 .evalbar { position: relative; width: 26px; background: #403d39; border-radius: 4px; overflow: hidden; flex: none; }
