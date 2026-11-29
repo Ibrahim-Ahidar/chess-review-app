@@ -203,3 +203,42 @@ describe('great / explanations', () => {
     expect(text).toContain('Bd4');
   });
 });
+
+describe('extendBook', () => {
+  it('bridges a short gap that transposes back into the opening DB', async () => {
+    const { extendBook } = await import('./reviewGame');
+    const { Chess } = await import('chess.js');
+    const g = new Chess();
+    const mk = (san: string, winLoss: number, isBook: boolean) => {
+      const fenBefore = g.fen();
+      g.move(san);
+      return { san, fenBefore, fenAfter: g.fen(), winLoss, isBook, classification: isBook ? 'book' : 'good' } as any;
+    };
+    // 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 (Ruy Lopez Morphy) - pretend the first two plies are the only prefix
+    const moves = [mk('e4', 0, true), mk('e5', 0, true), mk('Nf3', 0, false), mk('Nc6', 0, false), mk('Bb5', 0, false), mk('a6', 0, false)];
+    extendBook(moves);
+    expect(moves.slice(0, 4).every((m: any) => m.isBook)).toBe(true);
+    // a gap move that blunders must not be bridged
+    const g2 = new Chess();
+    const bad = ['e4', 'e5', 'Nf3', 'Nc6'].map((san, i) => {
+      const fenBefore = g2.fen();
+      g2.move(san);
+      return { san, fenBefore, fenAfter: g2.fen(), winLoss: i === 2 ? 10 : 0, isBook: i < 2, classification: i < 2 ? 'book' : 'good' } as any;
+    });
+    extendBook(bad);
+    expect(bad[2].isBook).toBe(false);
+  });
+});
+
+describe('extendBook fallback', () => {
+  it('keeps sound moves as book up to ply 10 after a 4-ply named opening, not past it', async () => {
+    const { extendBook } = await import('./reviewGame');
+    const mv = (i: number, winLoss: number) => ({ fenAfter: 'x', winLoss, isBook: i < 4, classification: i < 4 ? 'book' : 'good' }) as any;
+    const moves = Array.from({ length: 14 }, (_, i) => mv(i, i === 12 ? 0 : 1));
+    extendBook(moves);
+    expect(moves.filter((m: any) => m.isBook).length).toBe(10);
+    const bad = Array.from({ length: 12 }, (_, i) => mv(i, i === 6 ? 9 : 1));
+    extendBook(bad);
+    expect(bad.filter((m: any) => m.isBook).length).toBe(6);
+  });
+});

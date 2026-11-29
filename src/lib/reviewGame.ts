@@ -14,7 +14,7 @@ import { explainMove } from './explain';
 import { estimateRating, gameAccuracy, moveAccuracy } from './accuracy';
 import { hashGame } from './hash';
 import { isTerminal, terminalAnalysis } from './terminal';
-import { openingFor } from './openings';
+import { isBookPosition, openingFor } from './openings';
 import { winPercentWhite } from './winprob';
 
 export interface ReviewInput {
@@ -116,6 +116,53 @@ export function reviewSingleMove(
   };
 }
 
+export const BOOK_MAX_PLY = 20;
+const BOOK_GAP_MAX_LOSS = 5; // win% loss, i.e. up to "good" (never inaccuracy or worse)
+export const BOOK_SOUND_MAX_PLY = 10;
+
+/**
+ * Extend Book labelling past the first position missing from the opening DB. After the
+ * contiguous book prefix, a gap of up to 2 plies is also Book when the position right after
+ * the gap is in the DB (a transposition), every gap move loses <= 5 win% and none is worse
+ * than "good", and the ply is <= BOOK_MAX_PLY. Mutates and returns `moves`.
+ */
+export function extendBook(moves: MoveReview[]): MoveReview[] {
+  let end = 0; // number of leading book plies
+  while (end < moves.length && moves[end].isBook) end++;
+  if (end === 0) return moves;
+  const mark = (m: MoveReview) => {
+    m.isBook = true;
+    m.classification = 'book';
+  };
+  for (;;) {
+    let found = -1;
+    for (let gap = 1; gap <= 2; gap++) {
+      const j = end + gap - 1; // index of the move that re-enters the DB
+      if (j >= moves.length || j + 1 > BOOK_MAX_PLY) break;
+      const gapMoves = moves.slice(end, j + 1);
+      if (!gapMoves.every((m) => m.winLoss <= BOOK_GAP_MAX_LOSS)) break;
+      if (isBookPosition(moves[j].fenAfter)) {
+        found = j;
+        break;
+      }
+    }
+    if (found < 0) {
+      // No transposition: the opening DB is sparse past move 2-3, so keep sound moves
+      // (loss <= 5, i.e. good or better) as Book through the early opening (ply <= BOOK_SOUND_MAX_PLY), but only
+      // after a named opening of at least 4 plies was established.
+      if (end < 4) break;
+      const m = moves[end];
+      if (!m || end + 1 > BOOK_SOUND_MAX_PLY || m.winLoss > BOOK_GAP_MAX_LOSS) break;
+      mark(m);
+      end++;
+      continue;
+    }
+    for (let k = end; k <= found; k++) mark(moves[k]);
+    end = found + 1;
+  }
+  return moves;
+}
+
 function emptyCounts(): Record<Classification, number> {
   const o = {} as Record<Classification, number>;
   for (const c of CLASSIFICATIONS) o[c] = 0;
@@ -176,6 +223,7 @@ export function reviewGame(
       onProgress?.({ done: i + 1, total, move, position: pa });
     }
 
+    extendBook(moves);
     const winsWhite = positions.map((p) => winPercentWhite(p.lines[0]?.score ?? { type: 'cp', value: 0 }));
     const acc = moves.map((m) => m.accuracy);
     const counts = { w: emptyCounts(), b: emptyCounts() };
