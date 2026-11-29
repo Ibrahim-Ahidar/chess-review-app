@@ -4,9 +4,10 @@ import { deleteReview, listHistory, type HistoryItem } from '../lib/cache';
 interface Props {
   onOpen: (id: string) => void;
   onBack: () => void;
+  onPractise: () => void;
 }
 
-export function HistoryPage({ onOpen, onBack }: Props) {
+export function HistoryPage({ onOpen, onBack, onPractise }: Props) {
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const refresh = () => void listHistory().then(setItems);
   useEffect(refresh, []);
@@ -15,9 +16,14 @@ export function HistoryPage({ onOpen, onBack }: Props) {
     <div className="page history-page">
       <header className="topbar">
         <h1>History</h1>
-        <button className="link" onClick={onBack}>
-          New review
-        </button>
+        <span>
+          <button className="link" onClick={onPractise} data-testid="practise-mistakes">
+            Practise mistakes
+          </button>
+          <button className="link" onClick={onBack}>
+            New review
+          </button>
+        </span>
       </header>
       <main className="history-main" data-testid="history">
         {items === null && <div className="muted">Loading…</div>}

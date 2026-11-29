@@ -1,0 +1,12 @@
+.puzzle-main { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+.puzzle-board { width: min(560px, 92vw); }
+.puzzle-side { flex: 1; min-width: 260px; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
+.puzzle-filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.puzzle-filters label { display: flex; gap: 6px; align-items: center; }
+.puzzle-prompt { font-size: 20px; font-weight: 700; }
+.puzzle-fb { padding: 8px 12px; border-radius: 6px; font-weight: 600; }
+.puzzle-fb.ok { background: rgba(124, 182, 60, 0.25); color: #b5e37a; }
+.puzzle-fb.bad { background: rgba(202, 52, 49, 0.25); color: #ff9c97; }
+.puzzle-fb.info { background: rgba(143, 182, 224, 0.2); }
+.puzzle-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.puzzle-score { font-variant-numeric: tabular-nums; }
