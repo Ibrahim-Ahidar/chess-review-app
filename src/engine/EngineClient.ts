@@ -73,27 +73,64 @@ export class EngineClient implements AnalysisEngine {
     this.ready = this.boot(base);
   }
 
+  /** Which engine build is running: 'multi' | 'single' (set after boot). */
+  build: 'multi' | 'single' | null = null;
+  /** Non-fatal notes (e.g. why the multi-threaded build was skipped). */
+  notes: string[] = [];
+
   private async boot(base: string): Promise<void> {
     const res = await fetch(base + 'manifest.json');
     const manifest = (await res.json()) as { multi: string; single: string };
     const canMulti = typeof SharedArrayBuffer !== 'undefined' && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
-    this.isMultiThreaded = canMulti;
-    const file = canMulti ? manifest.multi : manifest.single;
-    const w = new Worker(base + file);
-    this.worker = w;
-    w.onmessage = (e: MessageEvent) => this.onLine(String(e.data));
-    w.onerror = (e) => {
-      const err = new Error('Engine error: ' + (e.message || 'worker failed'));
-      this.active?.reject(err);
-      this.active = null;
-    };
-    await new Promise<void>((resolve) => {
-      const prev = w.onmessage;
+    if (canMulti) {
+      try {
+        this.isMultiThreaded = true;
+        await this.startWorker(base + manifest.multi, 15000);
+        this.build = 'multi';
+        return;
+      } catch (e) {
+        this.notes.push('multi-threaded build failed (' + (e as Error).message + '), falling back to single');
+        this.worker?.terminate();
+        this.worker = null;
+      }
+    } else {
+      this.notes.push('not cross-origin isolated: using single-threaded build');
+    }
+    this.isMultiThreaded = false;
+    await this.startWorker(base + manifest.single, 30000);
+    this.build = 'single';
+  }
+
+  private startWorker(url: string, timeoutMs: number): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const w = new Worker(url);
+      this.worker = w;
+      let settled = false;
+      const timer = setTimeout(() => fail(new Error('timeout waiting for readyok')), timeoutMs);
+      const fail = (e: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(e);
+      };
+      w.onerror = (e) => {
+        const err = new Error('Engine error: ' + (e.message || 'worker failed'));
+        if (!settled) return fail(err);
+        this.active?.reject(err);
+        this.active = null;
+      };
       w.onmessage = (e: MessageEvent) => {
-        if (String(e.data).trim() === 'readyok') {
-          w.onmessage = prev;
-          resolve();
+        const line = String(e.data).trim();
+        if (!settled) {
+          if (line === 'readyok') {
+            settled = true;
+            clearTimeout(timer);
+            w.onmessage = (ev: MessageEvent) => this.onLine(String(ev.data));
+            resolve();
+          }
+          return;
         }
+        this.onLine(String(e.data));
       };
       w.postMessage('uci');
       this.applyOptions();

@@ -1,0 +1,149 @@
+import { useState } from 'react';
+import type { EngineSettings, GameMeta } from '../types';
+import { parseGameInput } from '../lib/parse';
+import { SettingsPanel } from './SettingsPanel';
+
+export interface ReviewJob {
+  startFen: string;
+  sans: string[];
+  meta: GameMeta;
+  fenOnly: boolean;
+}
+
+export const TEST_GAME = [
+  '1. b3 e5',
+  '2. Bb2 Nc6',
+  '3. Nf3 d6',
+  '4. e4 Nf6',
+  '5. Nc3 Bg4',
+  '6. Bc4 Bxf3',
+  '7. Qxf3 Be7',
+  '8. O-O-O O-O',
+  '9. Kb1 b6',
+  '10. Bd5 Nb4',
+  '11. Bxa8 Qxa8',
+  '12. Ba3 Nxe4',
+  '13. Qxe4 Qxe4',
+  '14. Nxe4 Nd5',
+  '15. Bb2 f6',
+  '16. h4 h5',
+  '17. g3 g6',
+  '18. d4 Kh7',
+  '19. a4 Nb4',
+  '20. dxe5 fxe5',
+  '21. Nc3 Rxf2',
+  '22. Rhf1 Rxf1',
+  '23. Rxf1 Bf8',
+].join('\n');
+
+interface Props {
+  settings: EngineSettings;
+  onSettings: (s: EngineSettings) => void;
+  onStart: (job: ReviewJob) => void;
+  onHistory: () => void;
+}
+
+export function InputPage({ settings, onSettings, onStart, onHistory }: Props) {
+  const [text, setText] = useState('');
+  const [white, setWhite] = useState('');
+  const [black, setBlack] = useState('');
+  const [side, setSide] = useState<'w' | 'b' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+
+  const go = () => {
+    const r = parseGameInput(text);
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    if (!r.isFenOnly && r.sans.length === 0) {
+      setError('No moves found. Paste a PGN, a list of moves, or a FEN.');
+      return;
+    }
+    setError(null);
+    onStart({
+      startFen: r.startFen,
+      sans: r.sans,
+      fenOnly: r.isFenOnly,
+      meta: {
+        white: white.trim() || r.headers.White || 'White',
+        black: black.trim() || r.headers.Black || 'Black',
+        mySide: side,
+        startFen: r.startFen,
+        headers: r.headers,
+      },
+    });
+  };
+
+  return (
+    <div className="page input-page">
+      <header className="topbar">
+        <h1>Chess Review</h1>
+        <button className="link" data-testid="nav-history" onClick={onHistory}>
+          History
+        </button>
+      </header>
+      <main className="input-main">
+        <p className="muted">Paste a PGN, a list of moves (one per line is fine), or a FEN to explore a position.</p>
+        <textarea
+          data-testid="pgn-input"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={'1. e4 e5 2. Nf3 Nc6 ...'}
+          spellCheck={false}
+          rows={12}
+        />
+        {error && (
+          <div className="error" data-testid="parse-error" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="input-row">
+          <label>
+            White
+            <input data-testid="name-white" value={white} onChange={(e) => setWhite(e.target.value)} placeholder="White" />
+          </label>
+          <label>
+            Black
+            <input data-testid="name-black" value={black} onChange={(e) => setBlack(e.target.value)} placeholder="Black" />
+          </label>
+          <fieldset className="side">
+            <legend>I am</legend>
+            {(
+              [
+                ['w', 'White'],
+                ['b', 'Black'],
+                [null, 'Neither'],
+              ] as const
+            ).map(([v, label]) => (
+              <label key={label} className="radio">
+                <input type="radio" name="side" checked={side === v} onChange={() => setSide(v)} data-testid={`side-${v ?? 'none'}`} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <div className="input-row">
+          <button className="primary" data-testid="review-btn" onClick={go}>
+            Review
+          </button>
+          <button
+            className="link"
+            data-testid="load-test"
+            onClick={() => {
+              setText(TEST_GAME);
+              setError(null);
+            }}
+          >
+            Load test game
+          </button>
+          <button className="link" onClick={() => setShowSettings((v) => !v)} data-testid="toggle-settings">
+            {showSettings ? 'Hide' : 'Engine'} settings
+          </button>
+        </div>
+        {showSettings && <SettingsPanel s={settings} onChange={onSettings} />}
+      </main>
+    </div>
+  );
+}

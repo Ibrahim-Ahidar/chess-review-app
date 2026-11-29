@@ -1,0 +1,390 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { AnalyzeOptions, EngineSettings, GameReview, MoveReview, PositionAnalysis, PvLine, Score } from '../types';
+import { CLASSIFICATION_INFO } from '../types';
+import { GameTree, type TreeNode } from '../state/tree';
+import { getEngine } from '../hooks/engine';
+import { playSound, soundFor } from '../hooks/sound';
+import { hashGame } from '../lib/hash';
+import { getReview, saveReview } from '../lib/cache';
+import { reviewGame, reviewSingleMove } from '../lib/reviewGame';
+import { Board, type BoardArrow } from './Board';
+import { EvalBar } from './EvalBar';
+import { EvalGraph } from './EvalGraph';
+import { MoveList } from './MoveList';
+import { CoachPanel, type RetryState } from './CoachPanel';
+import { EnginePanel } from './EnginePanel';
+import { SummaryCard } from './SummaryCard';
+import type { ReviewJob } from './InputPage';
+
+interface Props {
+  job?: ReviewJob;
+  preloaded?: GameReview;
+  settings: EngineSettings;
+  onExit: () => void;
+}
+
+const BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'];
+const KEY = ['mistake', 'blunder', 'miss', 'brilliant'];
+
+function optsFor(s: EngineSettings): AnalyzeOptions {
+  return s.mode === 'depth' ? { depth: s.depth, multipv: s.multipv } : { movetime: s.movetime, multipv: s.multipv };
+}
+
+export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
+  const tree = useMemo(() => {
+    if (preloaded) return GameTree.fromSans(preloaded.meta.startFen, preloaded.sans);
+    return GameTree.fromSans(job!.startFen, job!.sans);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [, setTick] = useState(0);
+  const bump = useCallback(() => setTick((t) => t + 1), []);
+  const [meta, setMeta] = useState(() => preloaded?.meta ?? job!.meta);
+  const fenOnly = !!job?.fenOnly;
+  const [cur, setCur] = useState<TreeNode>(tree.root);
+  const [flipped, setFlipped] = useState(meta.mySide === 'b');
+  const [review, setReview] = useState<GameReview | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [elapsed, setElapsed] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [liveOn, setLiveOn] = useState(false);
+  const [live, setLive] = useState<PositionAnalysis | null>(null);
+  const [pending, setPending] = useState(0);
+  const [retry, setRetry] = useState<RetryState | null>(null);
+  const reviewSettings = review?.settings ?? preloaded?.settings ?? settings;
+  const inflight = useRef(new Map<number, () => void>());
+  const curRef = useRef(cur);
+  curRef.current = cur;
+
+  const fill = useCallback(
+    (r: GameReview) => {
+      const nodes = [tree.root, ...tree.mainline()];
+      nodes.forEach((n, i) => {
+        n.analysis = r.positions[i];
+        if (i > 0) n.review = r.moves[i - 1];
+      });
+      bump();
+    },
+    [tree, bump],
+  );
+
+  // load / run the review
+  useEffect(() => {
+    let cancel: (() => void) | null = null;
+    let dead = false;
+    (async () => {
+      try {
+        if (preloaded) {
+          fill(preloaded);
+          setReview(preloaded);
+          return;
+        }
+        if (fenOnly) {
+          setLiveOn(true);
+          return;
+        }
+        const j = job!;
+        const ucis = tree.mainline().map((n) => n.uci);
+        const id = await hashGame(j.startFen, ucis, settings);
+        const hit = await getReview(id);
+        if (dead) return;
+        if (hit) {
+          const m = { ...hit.meta, white: j.meta.white, black: j.meta.black, mySide: j.meta.mySide, headers: j.meta.headers };
+          const r = { ...hit, meta: m };
+          if (hit.meta.white !== m.white || hit.meta.black !== m.black || hit.meta.mySide !== m.mySide) void saveReview(r);
+          fill(r);
+          setReview(r);
+          setMeta(m);
+          setElapsed(0);
+          return;
+        }
+        const engine = getEngine(settings);
+        const t0 = performance.now();
+        setReviewing(true);
+        setProgress({ done: 0, total: tree.fixedMain + 1 });
+        const nodes = [tree.root, ...tree.mainline()];
+        const h = reviewGame({ startFen: j.startFen, sans: j.sans, meta: j.meta }, settings, engine, (p) => {
+          const i = p.done - 1;
+          if (p.position && nodes[i]) nodes[i].analysis = p.position;
+          if (p.move && nodes[p.move.ply]) nodes[p.move.ply].review = p.move;
+          setProgress({ done: p.done, total: p.total });
+          bump();
+        });
+        cancel = h.cancel;
+        const r = await h.promise;
+        if (dead) return;
+        r.id = id;
+        await saveReview(r);
+        fill(r);
+        setReview(r);
+        setElapsed((performance.now() - t0) / 1000);
+        setReviewing(false);
+      } catch (e) {
+        if (!dead) {
+          setError(e instanceof Error ? e.message : String(e));
+          setReviewing(false);
+        }
+      }
+    })();
+    return () => {
+      dead = true;
+      cancel?.();
+      try {
+        getEngine(settings).cancelAll();
+      } catch {
+        /* ignore */
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const select = useCallback(
+    (n: TreeNode, silent = false) => {
+      setCur(n);
+      setRetry(null);
+      if (!silent && n.parent) playSound(soundFor(n.san));
+    },
+    [],
+  );
+
+  // lazy analysis of explore nodes
+  useEffect(() => {
+    if (reviewing) return;
+    if (tree.isProtected(cur) || !cur.parent) return;
+    const n = cur;
+    if (n.review || inflight.current.has(n.id)) return;
+    const p = n.parent!;
+    const engine = getEngine(reviewSettings);
+    const o = optsFor(reviewSettings);
+    let dead = false;
+    setPending((x) => x + 1);
+    const cancels: (() => void)[] = [];
+    inflight.current.set(n.id, () => {
+      dead = true;
+      cancels.forEach((c) => c());
+    });
+    (async () => {
+      try {
+        if (!p.analysis) {
+          const h = engine.analyze(p.fen, o);
+          cancels.push(h.cancel);
+          p.analysis = await h.promise;
+        }
+        if (!n.analysis) {
+          const h = engine.analyze(n.fen, o);
+          cancels.push(h.cancel);
+          n.analysis = await h.promise;
+        }
+        n.review = reviewSingleMove(p.fen, n.uci, p.analysis, n.analysis, p.review ?? null, p.review?.isBook ?? p === tree.root);
+      } catch {
+        /* cancelled */
+      } finally {
+        inflight.current.delete(n.id);
+        setPending((x) => x - 1);
+        if (!dead) bump();
+      }
+    })();
+    return () => {
+      if (inflight.current.has(n.id)) {
+        inflight.current.get(n.id)!();
+        inflight.current.delete(n.id);
+      }
+    };
+  }, [cur, reviewing, reviewSettings, tree, bump]);
+
+  // live engine
+  useEffect(() => {
+    if (!liveOn || reviewing || pending > 0) return;
+    const engine = getEngine(reviewSettings);
+    const stop = engine.startInfinite(cur.fen, reviewSettings.multipv, setLive);
+    return () => stop();
+  }, [liveOn, reviewing, pending, cur.fen, reviewSettings]);
+
+  useEffect(
+    () => () => {
+      inflight.current.forEach((c) => c());
+    },
+    [],
+  );
+
+  const mine = meta.mySide;
+  const moments = useMemo(
+    () => tree.mainline().filter((n) => n.review && KEY.includes(n.review.classification) && (!mine || n.color === mine)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tree, mine, progress.done, review],
+  );
+  const anchorPly = tree.mainlineAnchor(cur).ply;
+  const nextMoment = moments.find((n) => n.ply > anchorPly);
+  const prevMoment = [...moments].reverse().find((n) => n.ply < anchorPly);
+
+  const goto = useCallback(
+    (n: TreeNode) => select(n),
+    [select],
+  );
+
+  // keyboard
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+      const c = curRef.current;
+      if (e.key === 'ArrowLeft') c.parent && goto(c.parent);
+      else if (e.key === 'ArrowRight') c.children[0] && goto(c.children[0]);
+      else if (e.key === 'ArrowUp') goto(tree.root);
+      else if (e.key === 'ArrowDown') goto(tree.end(c));
+      else if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [goto, tree]);
+
+  const onMove = (from: string, to: string, promo?: string) => {
+    if (retry) {
+      const r = cur.review;
+      const uci = from + to + (promo ?? '');
+      const best = r?.bestMove ?? r?.topLines[0]?.uci[0];
+      const ok = !!best && (uci === best || uci.slice(0, 4) === best.slice(0, 4));
+      setRetry({ state: ok ? 'correct' : 'wrong', shown: retry.shown });
+      if (ok) playSound('move');
+      return false;
+    }
+    const n = tree.playMove(cur, from, to, promo);
+    if (!n) return false;
+    select(n);
+    return true;
+  };
+
+  const playLine = (from: TreeNode, line: PvLine) => {
+    let n: TreeNode | null = from;
+    let first: TreeNode | null = null;
+    for (const u of line.uci) {
+      n = tree.playUci(n, u);
+      if (!n) break;
+      first ??= n;
+    }
+    if (first) select(first);
+    bump();
+  };
+
+  const del = (n: TreeNode) => {
+    const p = tree.remove(n);
+    inflight.current.get(n.id)?.();
+    select(curRef.current === n || !tree.get(curRef.current.id) ? p : curRef.current, true);
+    bump();
+  };
+
+  const r: MoveReview | undefined = cur.review;
+  const canRetry = !!r && BAD.includes(r.classification) && tree.isProtected(cur) && (!mine || cur.color === mine);
+
+  // board overlays
+  const bestShown = r && r.bestMove && r.bestMove !== cur.uci && (!retry || retry.shown);
+  const arrows: BoardArrow[] = [];
+  if (bestShown && r?.bestMove) arrows.push({ from: r.bestMove.slice(0, 2), to: r.bestMove.slice(2, 4), color: '#2e9d3c' });
+  const boardFen = retry && cur.parent ? cur.parent.fen : cur.fen;
+  const last = retry ? null : cur.parent ? { from: cur.from, to: cur.to, cls: r?.classification } : null;
+  const badge = !retry && r ? { square: cur.to, cls: r.classification } : null;
+
+  const score: Score | null =
+    live && live.fen === cur.fen && live.lines[0]
+      ? live.lines[0].score
+      : (r?.evalAfter ?? cur.analysis?.lines[0]?.score ?? null);
+
+  const analyzing = pending > 0 || (reviewing && !r && !!cur.parent);
+  const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  const mainNodes = [tree.root, ...tree.mainline()];
+
+  if (error)
+    return (
+      <div className="page">
+        <header className="topbar">
+          <button className="link" onClick={onExit}>
+            Back
+          </button>
+        </header>
+        <div className="error" role="alert">
+          {error}
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="page review-page">
+      <header className="topbar">
+        <button className="link" onClick={onExit} data-testid="back">
+          New / History
+        </button>
+        <div className="players">
+          <span>{meta.white}</span> <span className="muted">vs</span> <span>{meta.black}</span>
+        </div>
+        <button className="link" onClick={() => setFlipped((f) => !f)} data-testid="flip" title="Flip board (F)">
+          Flip
+        </button>
+      </header>
+      {reviewing && (
+        <div className="progress" data-testid="progress">
+          <div className="bar" style={{ width: `${pct}%` }} />
+          <span>
+            Analyzing {progress.done}/{progress.total}
+          </span>
+        </div>
+      )}
+      <div className="layout">
+        <div className="board-col">
+          <div className="board-wrap">
+            <EvalBar score={score} flipped={flipped} />
+            <Board fen={boardFen} flipped={flipped} last={last} badge={badge} arrows={arrows} onMove={onMove} />
+          </div>
+          <div className="nav row">
+            <button onClick={() => goto(tree.root)} title="Start (Up)">
+              «
+            </button>
+            <button onClick={() => cur.parent && goto(cur.parent)} title="Back (Left)" data-testid="prev">
+              ‹
+            </button>
+            <button onClick={() => cur.children[0] && goto(cur.children[0])} title="Forward (Right)" data-testid="next">
+              ›
+            </button>
+            <button onClick={() => goto(tree.end(cur))} title="End (Down)">
+              »
+            </button>
+            <span className="grow" />
+            <button disabled={!prevMoment} onClick={() => prevMoment && goto(prevMoment)} data-testid="prev-moment">
+              Prev key
+            </button>
+            <button disabled={!nextMoment} onClick={() => nextMoment && goto(nextMoment)} data-testid="next-moment">
+              Next key
+            </button>
+          </div>
+          {!fenOnly && <EvalGraph nodes={mainNodes} curPly={anchorPly} onJump={goto} />}
+        </div>
+        <div className="side-col">
+          {review && <SummaryCard review={review} white={meta.white} black={meta.black} elapsed={elapsed} />}
+          <CoachPanel
+            node={cur}
+            analyzing={analyzing}
+            onPlayLine={playLine}
+            retry={retry}
+            canRetry={canRetry}
+            onRetry={() => setRetry({ state: 'idle', shown: false })}
+            onShowAnswer={() => setRetry((x) => (x ? { ...x, shown: true } : x))}
+            onExitRetry={() => setRetry(null)}
+          />
+          {!tree.isMainline(cur) && (
+            <button className="primary" data-testid="back-main" onClick={() => select(tree.mainlineAnchor(cur))}>
+              Back to main line
+            </button>
+          )}
+          <EnginePanel on={liveOn} setOn={setLiveOn} live={live} paused={reviewing || pending > 0} node={cur} onPlayLine={playLine} />
+          <MoveList tree={tree} cur={cur} onSelect={goto} onDelete={del} />
+          {cur.review && (
+            <div className="muted small">
+              {CLASSIFICATION_INFO[cur.review.classification].label}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
