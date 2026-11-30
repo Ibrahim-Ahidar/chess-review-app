@@ -32,7 +32,7 @@ export function OpeningExplorer({ fen, playedUci, onPlay }: Props) {
           <ul className="oe-list">
             {moves.map((m) => (
               <li key={m.uci}>
-                <button className={m.uci === playedUci ? 'oe-move played' : 'oe-move'} onClick={() => onPlay(m.uci)}>
+                <button data-testid="oe-move" className={m.uci === playedUci ? 'oe-move played' : 'oe-move'} onClick={() => onPlay(m.uci)}>
                   <span className="oe-san">{m.san}</span>
                   <span className="oe-name">
                     {m.eco} {m.name}

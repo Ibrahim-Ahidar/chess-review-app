@@ -140,7 +140,7 @@ export function PuzzlePage({ onBack }: Props) {
         )}
         {all !== null && all.length > 0 && (
           <>
-            <div className="puzzle-board">
+            <div className="puzzle-board" data-testid="puzzle-board" data-solution={p?.solution}>
               {p && (
                 <Board
                   fen={fen || p.fen}
@@ -194,7 +194,7 @@ export function PuzzlePage({ onBack }: Props) {
                         <button onClick={() => setHint(true)} disabled={hint}>
                           Hint
                         </button>
-                        <button onClick={showSolution}>Show solution</button>
+                        <button onClick={showSolution} data-testid="puzzle-solution">Show solution</button>
                       </>
                     )}
                     {done && (

@@ -3,6 +3,7 @@
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { Chess } from 'chess.js';
 
 const URL_ = process.env.E2E_URL || 'http://localhost:5173';
 const DEPTH = Number(process.env.E2E_DEPTH || 10);
@@ -108,6 +109,114 @@ await page.getByTestId('nav-history').click();
 await page.getByTestId('history-row').first().waitFor({ timeout: 5000 }).catch(() => {});
 ok((await page.getByTestId('history-row').count()) >= 1, 'history lists the review');
 await page.screenshot({ path: join(SHOTS, '6-history.png') });
+
+// ---- new features (#14-#18) ----
+await page.goto(URL_);
+await page.getByTestId('pgn-input').fill(GAME);
+await page.getByTestId('review-btn').click();
+await page.getByTestId('summary').waitFor({ timeout: 60_000 });
+
+// coach summary
+await page.getByTestId('coach-summary').waitFor({ timeout: 10_000 }).catch(() => {});
+const headline = (await page.locator('.cs-headline').count()) ? await page.locator('.cs-headline').first().innerText() : '';
+ok(headline.length > 5, 'coach summary shows headline: ' + headline);
+ok((await page.locator('.coach-summary li').count()) > 0, 'coach summary shows lessons (' + (await page.locator('.coach-summary li').count()) + ')');
+await page.screenshot({ path: join(SHOTS, '7-summary.png') });
+
+// opening explorer
+await page.getByTestId('move').first().click();
+for (let i = 0; i < 60 && !(await page.getByTestId('prev').isDisabled()); i++) await page.getByTestId('prev').click();
+ok((await page.getByTestId('board').getAttribute('data-fen')).startsWith('rnbqkbnr/pppppppp'), 'at start position');
+await page.getByTestId('opening-explorer').waitFor({ timeout: 5000 }).catch(() => {});
+const oeN = await page.getByTestId('oe-move').count();
+ok(oeN > 0, 'opening explorer shows book moves at start: ' + oeN);
+await page.screenshot({ path: join(SHOTS, '8-explorer.png') });
+const fen0 = await page.getByTestId('board').getAttribute('data-fen');
+await page.getByTestId('oe-move').nth(oeN > 1 ? 1 : 0).click();
+await page.waitForFunction((f) => document.querySelector('[data-testid="board"]')?.getAttribute('data-fen') !== f, fen0, { timeout: 10_000 }).catch(() => {});
+ok((await page.getByTestId('board').getAttribute('data-fen')) !== fen0, 'clicking a book move plays it');
+
+// play from here
+if (await page.getByTestId('back-main').count()) await page.getByTestId('back-main').click();
+await page.getByTestId('move').nth(7).click();
+await page.getByTestId('play-from-here').click();
+await page.getByTestId('play-engine').waitFor();
+await page.screenshot({ path: join(SHOTS, '9-play-setup.png') });
+const pfen = await page.getByTestId('board').last().getAttribute('data-fen');
+const pturn = pfen.split(' ')[1];
+await page.getByTestId('play-color-' + pturn).click();
+await page.getByTestId('play-start').click();
+await page.getByTestId('play-status').waitFor();
+const pb = page.getByTestId('play-engine').getByTestId('board');
+const [pf, pt] = pturn === 'w' ? ['a2', 'a3'] : ['a7', 'a6'];
+await pb.locator(`#chessboard-square-${pf}`).click();
+await pb.locator(`#chessboard-square-${pt}`).click();
+ok((await page.getByTestId('play-moves').innerText()).length > 0, 'legal move accepted in play mode: ' + (await page.getByTestId('play-moves').innerText()));
+let replied = false;
+const tp = Date.now();
+while (Date.now() - tp < 5000) {
+  const t = await page.getByTestId('play-moves').innerText();
+  if (t.trim().split(/\s+/).filter((x) => !/^\d+\.+$/.test(x)).length >= 2) { replied = true; break; }
+  await page.waitForTimeout(100);
+}
+ok(replied, `engine replied within 5s (${Date.now() - tp} ms): ` + (await page.getByTestId('play-moves').innerText()));
+await page.screenshot({ path: join(SHOTS, '10-play.png') });
+await page.waitForFunction(() => !document.querySelector('[data-testid="play-undo"]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+await page.getByTestId('play-undo').click();
+ok((await page.getByTestId('play-moves').innerText()).trim() === '', 'Undo takes back the move');
+await page.getByTestId('play-exit').click();
+ok((await page.getByTestId('play-engine').count()) === 0 && (await page.getByTestId('board').isVisible()), 'Exit returns to review');
+
+// puzzles from History
+await page.getByTestId('back').click();
+await page.getByTestId('nav-history').click();
+await page.getByTestId('practise-mistakes').click();
+await page.getByTestId('puzzle-board').waitFor({ timeout: 10_000 });
+ok(true, 'Practise mistakes opens a puzzle');
+await page.screenshot({ path: join(SHOTS, '11-puzzle.png') });
+{
+  const sol = await page.getByTestId('puzzle-board').getAttribute('data-solution');
+  const pzfen = await page.getByTestId('puzzle-board').getByTestId('board').getAttribute('data-fen');
+  const g = new Chess(pzfen);
+  const wrong = g.moves({ verbose: true }).find((m) => m.from + m.to + (m.promotion || '') !== sol);
+  const bb = page.getByTestId('puzzle-board');
+  await bb.locator(`#chessboard-square-${wrong.from}`).click();
+  await bb.locator(`#chessboard-square-${wrong.to}`).click();
+  await page.getByTestId('puzzle-wrong').waitFor({ timeout: 5000 }).catch(() => {});
+  ok((await page.getByTestId('puzzle-wrong').count()) > 0, 'wrong puzzle move says try again');
+  await page.getByTestId('puzzle-solution').click();
+  await page.getByTestId('puzzle-next').waitFor({ timeout: 5000 }).catch(() => {});
+  ok((await page.getByTestId('puzzle-next').count()) > 0 && (await page.getByText('Solution shown').count()) > 0, 'Show solution works');
+  await page.screenshot({ path: join(SHOTS, '12-puzzle-solution.png') });
+}
+
+// import (mocked network)
+const MPGN = '[Event "Live Chess"]\n[White "mockuser"]\n[Black "rival"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 1-0';
+const cors = { 'access-control-allow-origin': '*' };
+await page.route('https://api.chess.com/**', (r) => {
+  const u = r.request().url();
+  if (u.endsWith('/games/archives')) return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ archives: ['https://api.chess.com/pub/player/mockuser/games/2025/01'] }) });
+  return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ games: [{ pgn: MPGN, white: { username: 'mockuser', result: 'win' }, black: { username: 'rival', result: 'resigned' }, end_time: 1735700000, time_class: 'rapid', url: 'https://www.chess.com/game/live/1' }] }) });
+});
+await page.route('https://lichess.org/api/**', (r) => r.fulfill({ status: 200, headers: cors, contentType: 'application/x-ndjson', body: JSON.stringify({ id: 'abc', pgn: MPGN.replace('mockuser', 'limock'), players: { white: { user: { name: 'limock' } }, black: { user: { name: 'rival' } } }, status: 'mate', winner: 'white', createdAt: 1735700000000, speed: 'blitz' }) + '\n' }));
+await page.goto(URL_);
+await page.getByTestId('import-site').selectOption('lichess');
+await page.getByTestId('import-user').fill('limock');
+await page.getByTestId('import-fetch').click();
+await page.getByTestId('import-list').waitFor({ timeout: 5000 }).catch(() => {});
+ok((await page.getByTestId('import-list').locator('li').count()) === 1, 'lichess username fetch lists games');
+await page.getByTestId('import-site').selectOption('chesscom');
+await page.getByTestId('import-user').fill('mockuser');
+await page.getByTestId('import-fetch').click();
+await page.getByTestId('import-list').waitFor({ timeout: 5000 }).catch(() => {});
+ok((await page.getByTestId('import-list').locator('li').count()) === 1, 'chess.com username fetch lists games');
+await page.screenshot({ path: join(SHOTS, '13-import.png') });
+await page.getByTestId('import-review-0').click();
+await page.getByTestId('board').waitFor({ timeout: 10_000 }).catch(() => {});
+ok(await page.getByTestId('board').isVisible().catch(() => false), 'Review on imported game starts a review');
+await page.getByTestId('summary').waitFor({ timeout: 120_000 }).catch(() => {});
+ok((await page.getByTestId('summary').count()) > 0, 'imported review completes');
+await page.screenshot({ path: join(SHOTS, '14-imported.png') });
 
 // cached reload
 await page.reload();
