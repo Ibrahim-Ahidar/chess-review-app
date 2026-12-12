@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { memo, useMemo, useState, useEffect } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Chess } from 'chess.js';
 import type { Classification } from '../types';
@@ -23,7 +23,7 @@ interface Props {
   onMove: (from: string, to: string, promotion?: string) => boolean;
 }
 
-export function Board({ fen, flipped, last, badge, arrows, onMove }: Props) {
+export const Board = memo(function Board({ fen, flipped, last, badge, arrows, onMove }: Props) {
   const [sel, setSel] = useState<string | null>(null);
   useEffect(() => setSel(null), [fen]);
 
@@ -50,6 +50,11 @@ export function Board({ fen, flipped, last, badge, arrows, onMove }: Props) {
     return st;
   }, [last, sel]);
 
+  const arrowOpts = useMemo(
+    () => (arrows ?? []).map((a) => ({ startSquare: a.from, endSquare: a.to, color: a.color })),
+    [arrows],
+  );
+
   const tryMove = (from: string, to: string): boolean => {
     let promo: string | undefined;
     try {
@@ -69,7 +74,7 @@ export function Board({ fen, flipped, last, badge, arrows, onMove }: Props) {
           position: fen,
           boardOrientation: flipped ? 'black' : 'white',
           squareStyles,
-          arrows: (arrows ?? []).map((a) => ({ startSquare: a.from, endSquare: a.to, color: a.color })),
+          arrows: arrowOpts,
           animationDurationInMs: 180,
           allowDrawingArrows: true,
           clearArrowsOnClick: true,
@@ -118,7 +123,7 @@ export function Board({ fen, flipped, last, badge, arrows, onMove }: Props) {
       />
     </div>
   );
-}
+});
 
 function hexA(hex: string, a: number): string {
   const h = hex.replace('#', '');

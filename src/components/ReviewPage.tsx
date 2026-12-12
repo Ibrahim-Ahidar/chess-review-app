@@ -12,7 +12,7 @@ import { Board, type BoardArrow } from './Board';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
 import { MoveList } from './MoveList';
-import { CoachPanel, type RetryState } from './CoachPanel';
+import { CoachPanel, prewarmCoaches, type RetryState } from './CoachPanel';
 import { OpeningExplorer } from './OpeningExplorer';
 import { PlayEngine } from './PlayEngine';
 import { EnginePanel } from './EnginePanel';
@@ -39,8 +39,23 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     return GameTree.fromSans(job!.startFen, job!.sans);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const [, setTick] = useState(0);
-  const bump = useCallback(() => setTick((t) => t + 1), []);
+  const [tick, setTick] = useState(0);
+  const [mainVer, setMainVer] = useState(0);
+  /** immediate full refresh (mainline data or tree shape changed) */
+  const bump = useCallback(() => {
+    setMainVer((t) => t + 1);
+    setTick((t) => t + 1);
+  }, []);
+  /** side-line progress: coalesce to one render per animation frame, mainline consumers untouched */
+  const rafId = useRef(0);
+  const bumpSide = useCallback(() => {
+    if (rafId.current) return;
+    rafId.current = requestAnimationFrame(() => {
+      rafId.current = 0;
+      setTick((t) => t + 1);
+    });
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(rafId.current), []);
   const [meta, setMeta] = useState(() => preloaded?.meta ?? job!.meta);
   const fenOnly = !!job?.fenOnly;
   const [cur, setCur] = useState<TreeNode>(tree.root);
@@ -210,14 +225,14 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
         curCancel.current = null;
         pendingIds.current.delete(n.id);
         setPending(queue.current.length);
-        bump();
+        bumpSide();
       }
     } finally {
       running.current = false;
       setPending(queue.current.length);
-      bump();
+      bumpSide();
     }
-  }, [tree, reviewSettings, sideOpts, bump]);
+  }, [tree, reviewSettings, sideOpts, bumpSide]);
 
   useEffect(() => {
     if (reviewing) return;
@@ -253,11 +268,16 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!review) return;
+    return prewarmCoaches(tree.mainline());
+  }, [review, tree]);
+
   const mine = meta.mySide;
   const moments = useMemo(
     () => tree.mainline().filter((n) => n.review && KEY.includes(n.review.classification) && (!mine || n.color === mine)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tree, mine, progress.done, review],
+    [tree, tree.version, mine, mainVer],
   );
   const anchorPly = tree.gameAnchor(cur).ply;
   const nextMoment = moments.find((n) => n.ply > anchorPly);
@@ -289,7 +309,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     return () => window.removeEventListener('keydown', h);
   }, [goto, tree]);
 
-  const onMove = (from: string, to: string, promo?: string) => {
+  const onMoveImpl = (from: string, to: string, promo?: string) => {
     if (retry) {
       const r = cur.review;
       const uci = from + to + (promo ?? '');
@@ -305,6 +325,10 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     return true;
   };
 
+  const onMoveRef = useRef(onMoveImpl);
+  onMoveRef.current = onMoveImpl;
+  const onMove = useCallback((from: string, to: string, promo?: string) => onMoveRef.current(from, to, promo), []);
+
   const playLine = (from: TreeNode, line: PvLine) => {
     let n: TreeNode | null = from;
     let first: TreeNode | null = null;
@@ -317,12 +341,15 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     bump();
   };
 
-  const del = (n: TreeNode) => {
-    const p = tree.remove(n);
-    if (curCancel.current?.id === n.id) curCancel.current.cancel();
-    select(curRef.current === n || !tree.get(curRef.current.id) ? p : curRef.current, true);
-    bump();
-  };
+  const del = useCallback(
+    (n: TreeNode) => {
+      const p = tree.remove(n);
+      if (curCancel.current?.id === n.id) curCancel.current.cancel();
+      select(curRef.current === n || !tree.get(curRef.current.id) ? p : curRef.current, true);
+      bump();
+    },
+    [tree, select, bump],
+  );
 
   const undoSide = () => {
     if (!tree.inSideLine(cur) || cur.children.length) return;
@@ -335,12 +362,25 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
 
   // board overlays
   const bestShown = r && r.bestMove && r.bestMove !== cur.uci && (!retry || retry.shown);
-  const arrows: BoardArrow[] = [];
-  if (bestShown && r?.bestMove) arrows.push({ from: r.bestMove.slice(0, 2), to: r.bestMove.slice(2, 4), color: '#2e9d3c' });
+  const bestMove = bestShown ? r?.bestMove : undefined;
+  const arrows = useMemo<BoardArrow[]>(
+    () => (bestMove ? [{ from: bestMove.slice(0, 2), to: bestMove.slice(2, 4), color: '#2e9d3c' }] : []),
+    [bestMove],
+  );
   const boardFen = retry && cur.parent ? cur.parent.fen : cur.fen;
-  const last = retry ? null : cur.parent ? { from: cur.from, to: cur.to, cls: r?.classification } : null;
+  const lastCls = r?.classification;
+  const hasLast = !retry && !!cur.parent;
+  const last = useMemo(
+    () => (hasLast ? { from: cur.from, to: cur.to, cls: lastCls } : null),
+    [hasLast, cur.from, cur.to, lastCls],
+  );
   const waiting = !retry && !r && pendingIds.current.has(cur.id);
-  const badge = !retry && r ? { square: cur.to, cls: r.classification } : waiting ? { square: cur.to, cls: null } : null;
+  const badgeCls = !retry && lastCls ? lastCls : null;
+  const showBadge = badgeCls !== null || waiting;
+  const badge = useMemo(
+    () => (showBadge ? { square: cur.to, cls: badgeCls } : null),
+    [showBadge, cur.to, badgeCls],
+  );
 
   const score: Score | null =
     live && live.fen === cur.fen && live.lines[0]
@@ -349,7 +389,8 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
 
   const analyzing = pending > 0 || (reviewing && !r && !!cur.parent);
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
-  const mainNodes = [tree.root, ...tree.mainline()];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const mainNodes = useMemo(() => [tree.root, ...tree.mainline()], [tree, tree.version]);
 
   if (error)
     return (
@@ -417,7 +458,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
               Next key
             </button>
           </div>
-          {!fenOnly && <EvalGraph nodes={mainNodes} curPly={anchorPly} onJump={goto} />}
+          {!fenOnly && <EvalGraph nodes={mainNodes} ver={mainVer} curPly={anchorPly} onJump={goto} />}
         </div>
         <div className="side-col">
           {review && <SummaryCard review={review} white={meta.white} black={meta.black} elapsed={elapsed} />}
@@ -451,7 +492,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
             playedUci={tree.inSideLine(cur) ? undefined : cur.children[0]?.uci}
             onPlay={(uci) => playLine(cur, { uci: [uci] } as unknown as PvLine)}
           />
-          <MoveList tree={tree} cur={cur} onSelect={goto} onDelete={del} pendingIds={pendingIds.current} />
+          <MoveList tree={tree} cur={cur} onSelect={goto} onDelete={del} pendingIds={pendingIds.current} ver={tick} />
           {cur.review && (
             <div className="muted small">
               {CLASSIFICATION_INFO[cur.review.classification].label}

@@ -16,18 +16,50 @@ const TAG_LABEL: Record<CoachTag, string> = {
   take_back: 'Take back',
 };
 
+const coachCache = new WeakMap<object, Coach | null>();
+
+function coachFor(node: TreeNode): Coach | null {
+  const r = node.review;
+  if (!r) return null;
+  if (r.coach) return r.coach;
+  const hit = coachCache.get(r);
+  if (hit !== undefined) return hit;
+  let c: Coach | null = null;
+  try {
+    c = explainMoveFull({ ...r, afterLines: node.analysis?.lines }).coach;
+  } catch {
+    c = null;
+  }
+  coachCache.set(r, c);
+  return c;
+}
+
+/** Compute explanations for finished moves in idle time so stepping through a review does no chess work. */
+export function prewarmCoaches(nodes: TreeNode[]): () => void {
+  let i = 0;
+  let stop = false;
+  const ric: (cb: () => void) => number = (cb) =>
+    typeof requestIdleCallback === 'function' ? requestIdleCallback(cb, { timeout: 500 }) : window.setTimeout(cb, 16);
+  const cic = (h: number) => (typeof cancelIdleCallback === 'function' ? cancelIdleCallback(h) : clearTimeout(h));
+  let h = 0;
+  const step = () => {
+    if (stop) return;
+    const t0 = performance.now();
+    while (i < nodes.length && performance.now() - t0 < 8) coachFor(nodes[i++]);
+    if (i < nodes.length) h = ric(step);
+  };
+  h = ric(step);
+  return () => {
+    stop = true;
+    cic(h);
+  };
+}
+
 function useCoach(node: TreeNode): Coach | null {
   const r = node.review;
   const after = node.analysis?.lines;
-  return useMemo(() => {
-    if (!r) return null;
-    if (r.coach) return r.coach;
-    try {
-      return explainMoveFull({ ...r, afterLines: after }).coach;
-    } catch {
-      return null;
-    }
-  }, [r, after]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => coachFor(node), [node, r, after]);
 }
 
 export interface RetryState {

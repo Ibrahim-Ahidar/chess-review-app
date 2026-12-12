@@ -1,10 +1,11 @@
+import { memo } from 'react';
 import type { TreeNode } from '../state/tree';
 import { whiteShare } from './common';
 import { CLASSIFICATION_INFO } from '../types';
 
 const DOT = new Set(['mistake', 'blunder', 'miss', 'brilliant']);
 
-export function EvalGraph({ nodes, curPly, onJump }: { nodes: TreeNode[]; curPly: number; onJump: (n: TreeNode) => void }) {
+export const EvalGraph = memo(function EvalGraph({ nodes, curPly, onJump }: { nodes: TreeNode[]; ver?: number; curPly: number; onJump: (n: TreeNode) => void }) {
   const W = 1000;
   const H = 100;
   const n = nodes.length;
@@ -50,4 +51,4 @@ export function EvalGraph({ nodes, curPly, onJump }: { nodes: TreeNode[]; curPly
       )}
     </div>
   );
-}
+});

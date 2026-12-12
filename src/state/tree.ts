@@ -31,6 +31,9 @@ export class GameTree {
   private byId = new Map<number, TreeNode>();
   /** number of plies of the original game (these mainline nodes cannot be deleted) */
   fixedMain = 0;
+  /** bumped on every structural mutation; use as a memo key since the tree mutates in place */
+  version = 0;
+  private mainCache: { v: number; nodes: TreeNode[] } | null = null;
 
   constructor(startFen: string) {
     const g = new Chess(startFen);
@@ -68,6 +71,7 @@ export class GameTree {
   private addNode(parent: TreeNode, san: string, uci: string, from: string, to: string, fen: string, color: 'w' | 'b'): TreeNode {
     const n: TreeNode = { id: this.nextId++, fen, san, uci, from, to, color, ply: parent.ply + 1, parent, children: [] };
     parent.children.push(n);
+    this.version++;
     this.byId.set(n.id, n);
     return n;
   }
@@ -123,12 +127,16 @@ export class GameTree {
     };
     drop(n);
     p.children = p.children.filter((c) => c !== n);
+    this.version++;
     return p;
   }
 
+  /** Cached per tree version: the returned array is shared, do not mutate it. */
   mainline(): TreeNode[] {
+    if (this.mainCache && this.mainCache.v === this.version) return this.mainCache.nodes;
     const out: TreeNode[] = [];
     for (let c = this.root.children[0]; c; c = c.children[0]) out.push(c);
+    this.mainCache = { v: this.version, nodes: out };
     return out;
   }
 

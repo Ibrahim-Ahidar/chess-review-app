@@ -29,7 +29,12 @@ function ac(): AudioContext | null {
   }
 }
 
-function click(c: AudioContext, t: number, freq: number, dur: number, gain: number, noise = 0.6) {
+const clickBuffers = new Map<string, AudioBuffer>();
+
+function clickBuffer(c: AudioContext, freq: number, dur: number, noise: number): AudioBuffer {
+  const key = `${c.sampleRate}:${freq}:${dur}:${noise}`;
+  const hit = clickBuffers.get(key);
+  if (hit) return hit;
   const n = Math.floor(c.sampleRate * dur);
   const buf = c.createBuffer(1, n, c.sampleRate);
   const d = buf.getChannelData(0);
@@ -37,6 +42,12 @@ function click(c: AudioContext, t: number, freq: number, dur: number, gain: numb
     const env = Math.exp((-i / n) * 7);
     d[i] = (Math.random() * 2 - 1) * noise * env + Math.sin((2 * Math.PI * freq * i) / c.sampleRate) * (1 - noise) * env;
   }
+  clickBuffers.set(key, buf);
+  return buf;
+}
+
+function click(c: AudioContext, t: number, freq: number, dur: number, gain: number, noise = 0.6) {
+  const buf = clickBuffer(c, freq, dur, noise);
   const src = c.createBufferSource();
   src.buffer = buf;
   const f = c.createBiquadFilter();

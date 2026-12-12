@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { GameTree, TreeNode } from '../state/tree';
 import { ClassIcon, scoreText } from './common';
 
@@ -8,6 +8,8 @@ interface Props {
   onSelect: (n: TreeNode) => void;
   onDelete: (n: TreeNode) => void;
   pendingIds?: Set<number>;
+  /** bumped when review data changes in place, so the memo re-renders */
+  ver?: number;
 }
 
 function moveNo(n: TreeNode): number {
@@ -75,7 +77,7 @@ function Line({ first, cur, onSelect, onDelete, tree, depth, pend }: { pend?: Se
   );
 }
 
-export function MoveList({ tree, cur, onSelect, onDelete, pendingIds }: Props) {
+export const MoveList = memo(function MoveList({ tree, cur, onSelect, onDelete, pendingIds }: Props) {
   const rows: React.ReactNode[] = [];
   let row: { num: number; w?: TreeNode; b?: TreeNode } | null = null;
   const flush = () => {
@@ -117,4 +119,4 @@ export function MoveList({ tree, cur, onSelect, onDelete, pendingIds }: Props) {
       {rows}
     </div>
   );
-}
+});
