@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ReviewManager, ReviewRequest } from './manager';
+import { HistoryStore } from './history';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -63,7 +64,7 @@ function serveStatic(staticDir: string, urlPath: string, res: http.ServerRespons
   fs.createReadStream(file).pipe(res);
 }
 
-export function createApp(manager: ReviewManager, staticDir: string): http.Server {
+export function createApp(manager: ReviewManager, staticDir: string, history?: HistoryStore): http.Server {
   return http.createServer(async (req, res) => {
     // Needed by the browser (WASM) engine, which uses SharedArrayBuffer.
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -73,6 +74,41 @@ export function createApp(manager: ReviewManager, staticDir: string): http.Serve
     try {
       if (p === '/api/health' && req.method === 'GET') {
         return json(res, 200, { ok: true, engineRunning: manager.engineRunning });
+      }
+      if (p.startsWith('/api/history')) {
+        if (!history) return json(res, 503, { error: 'History unavailable' });
+        const readJson = async (limit: number): Promise<unknown> => {
+          try {
+            return JSON.parse(await readBody(req, limit));
+          } catch {
+            return undefined;
+          }
+        };
+        if (p === '/api/history' && req.method === 'GET') return json(res, 200, history.list());
+        if (p === '/api/history/import' && req.method === 'POST') {
+          const body = await readJson(200_000_000);
+          if (!Array.isArray(body) || !body.every((r) => HistoryStore.valid(r))) return json(res, 400, { error: 'Expected an array of reviews' });
+          return json(res, 200, history.import(body));
+        }
+        const hm = /^\/api\/history\/([^/]+)$/.exec(p);
+        if (hm) {
+          const id = decodeURIComponent(hm[1]);
+          if (req.method === 'GET') {
+            const r = history.get(id);
+            return r ? json(res, 200, r) : json(res, 404, { error: 'Unknown review' });
+          }
+          if (req.method === 'PUT') {
+            const body = await readJson(50_000_000);
+            if (!HistoryStore.valid(body) || body.id !== id) return json(res, 400, { error: 'Invalid review' });
+            history.put(body);
+            return json(res, 200, { ok: true });
+          }
+          if (req.method === 'DELETE') {
+            history.delete(id);
+            return json(res, 200, { ok: true });
+          }
+        }
+        return json(res, 404, { error: 'Not found' });
       }
       if (p === '/api/reviews' && req.method === 'POST') {
         let body: ReviewRequest;

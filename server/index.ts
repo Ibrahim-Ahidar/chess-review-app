@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
+import { HistoryStore } from './history';
 import { ReviewManager } from './manager';
 import { attachLiveEngine } from './live';
 import { NativeEngine } from './native-engine';
@@ -14,8 +15,9 @@ const idleMs = parseInt(process.env.IDLE_MS ?? String(5 * 60 * 1000), 10);
 const dataDir = process.env.DATA_DIR ?? path.join(root, 'data');
 const staticDir = process.env.STATIC_DIR ?? path.join(root, 'dist');
 
-const manager = new ReviewManager({ dataDir, idleMs, createPool: nativePoolFactory(stockfishBinary(), threads, engines) });
-const server = createApp(manager, staticDir);
+const history = new HistoryStore(dataDir);
+const manager = new ReviewManager({ dataDir, idleMs, onSaved: (r) => history.put(r), createPool: nativePoolFactory(stockfishBinary(), threads, engines) });
+const server = createApp(manager, staticDir, history);
 attachLiveEngine(server, {
   idleMs,
   maxEngines: parseInt(process.env.LIVE_ENGINES ?? '2', 10),

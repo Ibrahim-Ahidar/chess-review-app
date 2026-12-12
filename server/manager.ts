@@ -39,6 +39,8 @@ interface Entry {
 
 export interface ManagerOptions {
   dataDir: string;
+  /** Called with each finished review (used to save it to history). */
+  onSaved?: (r: GameReview) => void;
   idleMs: number;
   createPool: PoolFactory;
   maxQueued?: number;
@@ -159,6 +161,11 @@ export class ReviewManager {
       });
       const review = await promise;
       this.persist(review);
+      try {
+        this.opts.onSaved?.(review);
+      } catch (err) {
+        console.error('history save failed', err);
+      }
       e.result = review;
       e.status = 'done';
       e.events = [];

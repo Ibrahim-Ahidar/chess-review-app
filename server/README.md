@@ -10,6 +10,12 @@ Full game reviews run on the home server with native Stockfish and stream to the
 - `GET /api/health`.
 - `WS /api/engine` (live analysis, play, puzzles): client `{type:"analyze",id,fen,opts}` / `{type:"bestmove",id,fen,uciOptions,movetime}` / `{type:"cancel",id}`; server `{type:"info"|"result"|"bestmove"|"cancelled"|"error",id,...}`. One native engine per socket (lazy, killed on close or after `IDLE_MS`), max `LIVE_ENGINES` (default 2) at once.
 
+Saved reviews (history) live in SQLite at `${DATA_DIR}/chess.db` (Node's built-in `node:sqlite`, Node 22.13+ with no flag). Finished server reviews are saved automatically, keyed by the review id.
+
+- `GET /api/history` returns summaries, newest first. `GET /api/history/:id` returns the full review.
+- `PUT /api/history/:id` upserts (body is the review, its `id` must match). `DELETE /api/history/:id` removes it.
+- `POST /api/history/import` takes an array of reviews, inserts only unknown ids, returns `{imported, skipped}`. The browser calls it once (localStorage flag `historyImported`) to upload its old IndexedDB history.
+
 Reviews continue if the browser disconnects. Finished results are saved as JSON in `DATA_DIR`.
 
 ## Run locally

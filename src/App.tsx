@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSettings } from './hooks/settings';
 import { InputPage, type ReviewJob } from './components/InputPage';
 import { HistoryPage } from './components/HistoryPage';
 import { PuzzlePage } from './components/PuzzlePage';
 import { ReviewPage } from './components/ReviewPage';
-import { getReview } from './lib/cache';
+import { getReview, importLocalHistory } from './lib/cache';
 import { ServerBanner } from './components/ServerBanner';
 import { clearActive, loadActive } from './engine/ServerEngine';
 import type { EngineSettings, GameReview } from './types';
@@ -68,6 +68,9 @@ function Routes({ settings, setSettings }: { settings: EngineSettings; setSettin
 
 export default function App() {
   const [settings, setSettings] = useSettings();
+  useEffect(() => {
+    if (settings.engine === 'server') void importLocalHistory();
+  }, [settings.engine]);
   return (
     <>
       <ServerBanner settings={settings} onUseBrowser={() => setSettings({ ...settings, engine: 'browser' })} />
