@@ -122,11 +122,13 @@ export interface EngineSettings {
   threads: number;
   hash: number;
   multipv: number;
+  /** where full game reviews run: native Stockfish on the server, or WASM in the browser */
+  engine: 'server' | 'browser';
 }
 
 export function defaultSettings(): EngineSettings {
   const hc = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
-  return { mode: 'depth', depth: 18, movetime: 1000, threads: Math.max(1, hc - 1), hash: 256, multipv: 3 };
+  return { mode: 'depth', depth: 18, movetime: 1000, threads: Math.max(1, hc - 1), hash: 256, multipv: 3, engine: 'server' };
 }
 
 export interface GameSummary {
@@ -157,6 +159,8 @@ export interface AnalyzeOptions {
 
 /** Engine-agnostic interface used by the review pipeline. */
 export interface AnalysisEngine {
+  /** Optional parallel lanes: reviewGame analyzes one position per lane at a time. */
+  lanes?: AnalysisEngine[];
   analyze(
     fen: string,
     opts: AnalyzeOptions,

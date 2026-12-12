@@ -1,0 +1,129 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ReviewManager, ReviewRequest } from './manager';
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.wasm': 'application/wasm',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.nnue': 'application/octet-stream',
+  '.mp3': 'audio/mpeg',
+  '.woff2': 'font/woff2',
+};
+
+function json(res: http.ServerResponse, code: number, body: unknown) {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req: http.IncomingMessage, limit = 1_000_000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error('Request too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function serveStatic(staticDir: string, urlPath: string, res: http.ServerResponse) {
+  let rel = decodeURIComponent(urlPath.split('?')[0]);
+  let file = path.join(staticDir, path.normalize(rel));
+  if (!file.startsWith(path.resolve(staticDir))) file = path.join(staticDir, 'index.html');
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    // SPA fallback, but real missing assets stay 404
+    if (path.extname(rel)) {
+      res.writeHead(404).end('Not found');
+      return;
+    }
+    file = path.join(staticDir, 'index.html');
+    if (!fs.existsSync(file)) {
+      res.writeHead(404).end('Frontend not built');
+      return;
+    }
+  }
+  const ext = path.extname(file);
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] ?? 'application/octet-stream',
+    'Cache-Control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
+  });
+  fs.createReadStream(file).pipe(res);
+}
+
+export function createApp(manager: ReviewManager, staticDir: string): http.Server {
+  return http.createServer(async (req, res) => {
+    // Needed by the browser (WASM) engine, which uses SharedArrayBuffer.
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    const url = new URL(req.url ?? '/', 'http://x');
+    const p = url.pathname;
+    try {
+      if (p === '/api/health' && req.method === 'GET') {
+        return json(res, 200, { ok: true, engineRunning: manager.engineRunning });
+      }
+      if (p === '/api/reviews' && req.method === 'POST') {
+        let body: ReviewRequest;
+        try {
+          body = JSON.parse(await readBody(req)) as ReviewRequest;
+        } catch {
+          return json(res, 400, { error: 'Invalid JSON body' });
+        }
+        try {
+          return json(res, 200, { id: await manager.submit(body) });
+        } catch (e) {
+          return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      const m = /^\/api\/reviews\/([^/]+)(\/events)?$/.exec(p);
+      if (m && req.method === 'GET') {
+        if (!m[2]) {
+          const snap = manager.get(m[1]);
+          return snap ? json(res, 200, snap) : json(res, 404, { error: 'Unknown review' });
+        }
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-store',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+        let hb: ReturnType<typeof setInterval> | undefined;
+        const unsub = manager.subscribe(m[1], (event, data) => {
+          if (event === 'end') {
+            if (hb) clearInterval(hb);
+            res.end();
+          } else res.write(`event: ${event}\ndata: ${data}\n\n`);
+        });
+        if (!unsub) {
+          res.end(`event: error\ndata: ${JSON.stringify({ message: 'Unknown review' })}\n\n`);
+          return;
+        }
+        hb = setInterval(() => res.write(': ping\n\n'), 15000);
+        // Client disconnects never cancel the review.
+        req.on('close', () => {
+          if (hb) clearInterval(hb);
+          unsub();
+        });
+        return;
+      }
+      if (p.startsWith('/api/')) return json(res, 404, { error: 'Not found' });
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Method not allowed' });
+      serveStatic(staticDir, p, res);
+    } catch (e) {
+      if (!res.headersSent) json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+      else res.end();
+    }
+  });
+}

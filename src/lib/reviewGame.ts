@@ -208,7 +208,7 @@ export function reviewGame(
       settings.mode === 'depth' ? (i < k - 1 ? Math.min(settings.depth, BOOK_DEPTH) : settings.depth) : undefined;
 
     // Engine lanes: a pool in the browser, otherwise the single engine given.
-    const lanes: AnalysisEngine[] = engine instanceof EngineClient && typeof Worker !== 'undefined' ? getPool(settings).engines : [engine];
+    const lanes: AnalysisEngine[] = engine instanceof EngineClient && typeof Worker !== 'undefined' ? getPool(settings).engines : (engine.lanes ?? [engine]);
     const handles = new Set<{ cancel: () => void }>();
     cancelPool = () => {
       for (const h of handles) h.cancel();
