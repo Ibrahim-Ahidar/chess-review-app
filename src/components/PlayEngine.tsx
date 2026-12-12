@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
-import { EngineClient } from '../engine/EngineClient';
+import { createEngine } from '../hooks/engine';
+import type { EngineSettings, LiveEngine } from '../types';
 import { playSound, soundFor } from '../hooks/sound';
 import { STRENGTH_PRESETS, strengthConfig, type StrengthId } from '../lib/playStrength';
 import { Board } from './Board';
@@ -9,6 +10,7 @@ import './PlayEngine.css';
 interface Props {
   startFen: string;
   onExit: () => void;
+  engineMode: EngineSettings['engine'];
 }
 
 interface Ply {
@@ -36,7 +38,7 @@ function outcome(g: Chess, resigned: boolean, user: Color): string | null {
   return null;
 }
 
-export function PlayEngine({ startFen, onExit }: Props) {
+export function PlayEngine({ startFen, onExit, engineMode }: Props) {
   const sideToMove = useMemo<Color>(() => (startFen.split(' ')[1] === 'b' ? 'b' : 'w'), [startFen]);
   const [user, setUser] = useState<Color>(sideToMove);
   const [strength, setStrength] = useState<StrengthId>('casual');
@@ -46,7 +48,7 @@ export function PlayEngine({ startFen, onExit }: Props) {
   const [thinking, setThinking] = useState(false);
   const [resigned, setResigned] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
-  const engineRef = useRef<EngineClient | null>(null);
+  const engineRef = useRef<LiveEngine | null>(null);
 
   const game = useMemo(() => replay(startFen, plies), [startFen, plies]);
   const fen = game.fen();
@@ -63,7 +65,7 @@ export function PlayEngine({ startFen, onExit }: Props) {
 
   useEffect(() => {
     if (!engineTurn) return;
-    if (!engineRef.current) engineRef.current = new EngineClient({ threads: 1, hash: 16, multipv: 1 });
+    if (!engineRef.current) engineRef.current = createEngine(engineMode);
     const cfg = strengthConfig(strength);
     const h = engineRef.current.bestMove(fen, cfg.options, cfg.movetime);
     let stale = false;

@@ -2,6 +2,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
 import { ReviewManager } from './manager';
+import { attachLiveEngine } from './live';
+import { NativeEngine } from './native-engine';
 import { nativePoolFactory, stockfishBinary } from './pool';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,6 +16,11 @@ const staticDir = process.env.STATIC_DIR ?? path.join(root, 'dist');
 
 const manager = new ReviewManager({ dataDir, idleMs, createPool: nativePoolFactory(stockfishBinary(), threads, engines) });
 const server = createApp(manager, staticDir);
+attachLiveEngine(server, {
+  idleMs,
+  maxEngines: parseInt(process.env.LIVE_ENGINES ?? '2', 10),
+  createEngine: () => NativeEngine.create(stockfishBinary(), threads, 128),
+});
 server.listen(port, () => console.log(`chess review server on :${port} (threads ${threads}, engines ${engines}, idle ${idleMs}ms, data ${dataDir})`));
 
 const stop = () => {

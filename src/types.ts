@@ -167,3 +167,17 @@ export interface AnalysisEngine {
     onInfo?: (a: PositionAnalysis) => void,
   ): { promise: Promise<PositionAnalysis>; cancel: () => void };
 }
+
+/** Engine used by live analysis, play-vs-engine and the review queue (WASM or server WebSocket). */
+export interface LiveEngine extends AnalysisEngine {
+  bestMove(
+    fen: string,
+    uciOptions: Record<string, string | number | boolean>,
+    movetime: number,
+  ): { promise: Promise<string | null>; cancel: () => void };
+  /** Infinite analysis; returns stop(). */
+  startInfinite(fen: string, multipv: number, onUpdate: (a: PositionAnalysis) => void): () => void;
+  cancelAll(): void;
+  setOptions(s: Partial<EngineSettings>): void;
+  terminate(): void;
+}

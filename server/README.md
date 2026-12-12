@@ -8,6 +8,7 @@ Full game reviews run on the home server with native Stockfish and stream to the
 - `GET /api/reviews/:id/events` is an SSE stream: `status`, `progress`, `result`, `error`.
 - `GET /api/reviews/:id` returns status and, when done, the result.
 - `GET /api/health`.
+- `WS /api/engine` (live analysis, play, puzzles): client `{type:"analyze",id,fen,opts}` / `{type:"bestmove",id,fen,uciOptions,movetime}` / `{type:"cancel",id}`; server `{type:"info"|"result"|"bestmove"|"cancelled"|"error",id,...}`. One native engine per socket (lazy, killed on close or after `IDLE_MS`), max `LIVE_ENGINES` (default 2) at once.
 
 Reviews continue if the browser disconnects. Finished results are saved as JSON in `DATA_DIR`.
 
@@ -31,6 +32,7 @@ Needs a native Stockfish: set `STOCKFISH_PATH=/path/to/stockfish` (otherwise `st
 | `IDLE_MS` | 300000 | Idle engines are killed after this long |
 | `DATA_DIR` | ./data (/data in Docker) | Where finished reviews are stored |
 | `STATIC_DIR` | ./dist | Built frontend |
+| `LIVE_ENGINES` | 2 | Max live WebSocket engines at once |
 | `STOCKFISH_PATH` | auto | Stockfish binary (the entrypoint picks avx2 or generic) |
 
 ## Deploy

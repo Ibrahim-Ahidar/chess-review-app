@@ -193,7 +193,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
           pendingIds.current.delete(n.id);
           continue;
         }
-        const engine = getEngine(reviewSettings);
+        const engine = getEngine({ ...reviewSettings, engine: settings.engine });
         const o = sideOpts();
         try {
           for (const q of [p, n]) {
@@ -239,7 +239,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
   // live engine
   useEffect(() => {
     if (!liveOn || reviewing || pending > 0) return;
-    const engine = getEngine(reviewSettings);
+    const engine = getEngine({ ...reviewSettings, engine: settings.engine });
     const stop = engine.startInfinite(cur.fen, reviewSettings.multipv, setLive);
     return () => stop();
   }, [liveOn, reviewing, pending, cur.fen, reviewSettings]);
@@ -381,7 +381,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
           Play from here
         </button>
       </header>
-      {playing && <PlayEngine startFen={cur.fen} onExit={() => setPlaying(false)} />}
+      {playing && <PlayEngine engineMode={settings.engine} startFen={cur.fen} onExit={() => setPlaying(false)} />}
       {reviewing && (
         <div className="progress" data-testid="progress">
           <div className="bar" style={{ width: `${pct}%` }} />
