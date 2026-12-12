@@ -19,7 +19,7 @@ export class NativeEngine implements AnalysisEngine {
   }
 
   private async start(binary: string, threads: number, hash: number) {
-    this.proc = spawn(binary, [], { stdio: ['pipe', 'pipe', 'inherit'] }) as ChildProcessWithoutNullStreams;
+    this.proc = spawn(binary, [], { stdio: ['pipe', 'pipe', 'inherit'] }) as unknown as ChildProcessWithoutNullStreams;
     this.proc.on('error', (err) => {
       console.error(`cannot start ${binary}: ${err.message}`);
       process.exit(1);

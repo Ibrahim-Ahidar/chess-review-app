@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { defaultSettings, type EngineSettings } from '../types';
 import { loadSettingsTab, saveSettingsTab, type SettingsTab } from '../hooks/settings';
+import { EngineChoice } from './EngineChoice';
 import { chooseConfig, canUseMulti } from '../engine/EnginePool';
 
 function AdvancedSettings({ s, onChange }: { s: EngineSettings; onChange: (s: EngineSettings) => void }) {
@@ -26,7 +27,7 @@ function AdvancedSettings({ s, onChange }: { s: EngineSettings; onChange: (s: En
           Depth
           <input type="number" min={1} max={40} value={s.depth} onChange={num('depth', 1, 40)} data-testid="set-depth" />
           <small className="hint" data-testid="depth-hint">
-            Recommended: 18 (fast, accurate). 20–22 for deep review. Above 22 is slow with little gain.
+            Recommended: 18 (fast, accurate). 20-22 for deep review. Above 22 is slow with little gain.
           </small>
         </label>
       ) : (
@@ -68,6 +69,7 @@ export function SettingsPanel({ s, onChange }: { s: EngineSettings; onChange: (s
   const d = defaultSettings();
   return (
     <div className="settings-wrap" data-testid="settings">
+      <EngineChoice s={s} onChange={onChange} />
       <div className="settings-tabs" role="tablist">
         {(['simple', 'advanced'] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => pick(t)} data-testid={`tab-${t}`}>

@@ -1,8 +1,28 @@
+name: chess
+
 services:
-  bench:
+  app:
     build: .
+    ports:
+      - "127.0.0.1:5310:8080"
+    restart: unless-stopped
+    cpus: "3"
+    cpu_shares: 256
+    mem_limit: 1536m
+    volumes:
+      - chess-data:/data
+    environment:
+      ENGINE_THREADS: "3"
+
+  bench:
+    profiles: ["bench"]
+    build: .
+    command: ["npx", "tsx", "server/bench.ts"]
     # Set cpus to (host threads - 1), e.g. "3" on a 4-thread machine. Check with: nproc
     cpus: "3"
     environment:
       # Engine threads; should match the cpus value above.
       BENCH_THREADS: "3"
+
+volumes:
+  chess-data:

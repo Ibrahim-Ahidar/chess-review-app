@@ -10,7 +10,7 @@ import { ReviewManager, type EnginePool } from '../server/manager';
 import type { AnalysisEngine, GameReview, PositionAnalysis } from '../src/types';
 
 class FakeEngine implements AnalysisEngine {
-  analyze(fen: string) {
+  analyze(fen: string, _opts?: unknown) {
     const g = new Chess(fen);
     const m = g.moves({ verbose: true })[0];
     const uci = m ? m.from + m.to : '';
@@ -39,7 +39,7 @@ function start(idleMs = 60_000) {
     createPool: async () => {
       pools++;
       const lanes = [new FakeEngine(), new FakeEngine()];
-      const pool: EnginePool = { lanes, analyze: (f, o, i) => lanes[0].analyze(f, o, i), terminate: () => void killed++ };
+      const pool: EnginePool = { lanes, analyze: (f, o) => lanes[0].analyze(f, o), terminate: () => void killed++ };
       return pool;
     },
   });

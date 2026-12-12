@@ -12,10 +12,14 @@ RUN set -e; mkdir -p /opt/stockfish /tmp/sf && cd /tmp/sf \
  && rm -rf /tmp/sf
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+COPY scripts ./scripts
+RUN npm ci
+COPY index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json ./
 COPY src ./src
-COPY scripts/test-game.ts ./scripts/test-game.ts
 COPY server ./server
-RUN chmod +x server/entrypoint.sh
+RUN npm run build && chmod +x server/entrypoint.sh
+ENV PORT=8080 DATA_DIR=/data ENGINE_THREADS=3 STATIC_DIR=/app/dist
+VOLUME /data
+EXPOSE 8080
 ENTRYPOINT ["/app/server/entrypoint.sh"]
-CMD ["npx", "tsx", "server/bench.ts"]
+CMD ["npx", "tsx", "server/index.ts"]

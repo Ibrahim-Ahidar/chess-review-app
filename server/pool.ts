@@ -11,7 +11,7 @@ export function nativePoolFactory(binary: string, totalThreads: number, engines 
     const lanes = await Promise.all(Array.from({ length: n }, () => NativeEngine.create(binary, threads, hash)));
     const pool: EnginePool = {
       lanes,
-      analyze: (fen, opts, onInfo) => lanes[0].analyze(fen, opts, onInfo),
+      analyze: (fen, opts) => lanes[0].analyze(fen, opts),
       terminate: () => lanes.forEach((l) => l.terminate()),
     };
     return pool;

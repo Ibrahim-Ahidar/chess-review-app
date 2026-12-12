@@ -1,4 +1,49 @@
-# Server benchmark (issue #21)
+# Review server (issue #22)
+
+Full game reviews run on the home server with native Stockfish and stream to the browser over SSE. The same container serves the built frontend (`dist/`) and the API.
+
+## API
+
+- `POST /api/reviews` with `{pgn, settings}` (or `{startFen, sans, meta, settings}`) returns `{id}`. The id is a hash of the game and settings, so repeating a review reuses the earlier one.
+- `GET /api/reviews/:id/events` is an SSE stream: `status`, `progress`, `result`, `error`.
+- `GET /api/reviews/:id` returns status and, when done, the result.
+- `GET /api/health`.
+
+Reviews continue if the browser disconnects. Finished results are saved as JSON in `DATA_DIR`.
+
+## Run locally
+
+```
+npm ci
+npm run build
+npx tsx server/index.ts        # serves dist/ and /api on http://localhost:8080
+```
+
+Needs a native Stockfish: set `STOCKFISH_PATH=/path/to/stockfish` (otherwise `stockfish` from PATH). For frontend dev run the server above and `npm run dev`; Vite proxies `/api` to `http://127.0.0.1:8080` (override with `API_URL`).
+
+## Environment variables
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | 8080 | HTTP port |
+| `ENGINE_THREADS` | 3 | Total Stockfish threads across the engine pool |
+| `ENGINE_COUNT` | = threads | Number of parallel engine processes |
+| `IDLE_MS` | 300000 | Idle engines are killed after this long |
+| `DATA_DIR` | ./data (/data in Docker) | Where finished reviews are stored |
+| `STATIC_DIR` | ./dist | Built frontend |
+| `STOCKFISH_PATH` | auto | Stockfish binary (the entrypoint picks avx2 or generic) |
+
+## Deploy
+
+On the server, in `~/apps/chess-review-app`:
+
+```
+git pull && docker compose up -d --build
+```
+
+The app listens on `127.0.0.1:5310` only (put a reverse proxy in front). Data lives in the `chess-data` volume.
+
+## Server benchmark (issue #21)
 
 Go/no-go check: is native Stockfish on the home server fast enough to justify a backend?
 
@@ -8,7 +53,7 @@ Go/no-go check: is native Stockfish on the home server fast enough to justify a 
 2. Run the one command from the repo root:
 
 ```
-docker compose run --rm bench
+docker compose --profile bench run --rm bench
 ```
 
 It builds the image (official Stockfish 17, avx2 build if the CPU supports it, otherwise generic x86-64), reviews the fixed test game at depth 18, MultiPV 3, Hash 256, and prints:

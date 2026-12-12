@@ -6,7 +6,8 @@ import { getEngine } from '../hooks/engine';
 import { playSound, soundFor } from '../hooks/sound';
 import { hashGame } from '../lib/hash';
 import { getReview, saveReview } from '../lib/cache';
-import { reviewGame, reviewSingleMove } from '../lib/reviewGame';
+import { reviewGame, reviewSingleMove, type ReviewProgress } from '../lib/reviewGame';
+import { clearActive, followReview, loadActive, reviewKnown, saveActive, submitReview } from '../engine/ServerEngine';
 import { Board, type BoardArrow } from './Board';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
@@ -100,22 +101,39 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
           setElapsed(0);
           return;
         }
-        const engine = getEngine(settings);
         const t0 = performance.now();
         setReviewing(true);
         setProgress({ done: 0, total: tree.fixedMain + 1 });
         const nodes = [tree.root, ...tree.mainline()];
-        const h = reviewGame({ startFen: j.startFen, sans: j.sans, meta: j.meta }, settings, engine, (p) => {
+        const onProgress = (p: ReviewProgress) => {
           const i = p.done - 1;
           if (p.position && nodes[i]) nodes[i].analysis = p.position;
           if (p.move && nodes[p.move.ply]) nodes[p.move.ply].review = p.move;
           setProgress({ done: p.done, total: p.total });
           bump();
-        });
+        };
+        let h: { promise: Promise<GameReview>; cancel: () => void };
+        if (settings.engine === 'server') {
+          // Reuse the review the server already has for this game (reopened tab), else submit it.
+          const a = loadActive();
+          const same = !!a && a.job.startFen === j.startFen && a.job.sans.join(' ') === j.sans.join(' ');
+          let reviewId = same ? a!.reviewId : undefined;
+          if (!reviewId || !(await reviewKnown(reviewId))) {
+            reviewId = await submitReview({ startFen: j.startFen, sans: j.sans, meta: j.meta }, settings);
+          }
+          if (dead) return;
+          saveActive({ reviewId, job: j, settings });
+          h = followReview(reviewId, onProgress);
+        } else {
+          h = reviewGame({ startFen: j.startFen, sans: j.sans, meta: j.meta }, settings, getEngine(settings), onProgress);
+        }
         cancel = h.cancel;
         const r = await h.promise;
         if (dead) return;
+        clearActive();
         r.id = id;
+        r.settings = settings;
+        r.meta = { ...r.meta, white: j.meta.white, black: j.meta.black, mySide: j.meta.mySide, headers: j.meta.headers };
         await saveReview(r);
         fill(r);
         setReview(r);
@@ -123,6 +141,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
         setReviewing(false);
       } catch (e) {
         if (!dead) {
+          clearActive();
           setError(e instanceof Error ? e.message : String(e));
           setReviewing(false);
         }
@@ -132,7 +151,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
       dead = true;
       cancel?.();
       try {
-        getEngine(settings).cancelAll();
+        if (settings.engine !== 'server') getEngine(settings).cancelAll();
       } catch {
         /* ignore */
       }
