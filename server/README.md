@@ -43,13 +43,9 @@ Needs a native Stockfish: set `STOCKFISH_PATH=/path/to/stockfish` (otherwise `st
 
 ## Deploy
 
-On the server, in `~/apps/chess-review-app`:
+Pushes to `main` deploy automatically (cron poll, see [docs/deploy.md](../docs/deploy.md) for auto-deploy, Cloudflare Tunnel and Access setup, and rollback).
 
-```
-git pull && docker compose up -d --build
-```
-
-The app listens on `127.0.0.1:5310` only (put a reverse proxy in front). Data lives in the `chess-data` volume.
+The app listens on `127.0.0.1:5310` only. Data lives in the `chess-data` volume.
 
 ## Server benchmark (issue #21)
 
