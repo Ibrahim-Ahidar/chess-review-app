@@ -1,0 +1,8 @@
+services:
+  bench:
+    build: .
+    # Set cpus to (host threads - 1), e.g. "3" on a 4-thread machine. Check with: nproc
+    cpus: "3"
+    environment:
+      # Engine threads; should match the cpus value above.
+      BENCH_THREADS: "3"
