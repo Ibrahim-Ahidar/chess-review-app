@@ -41,6 +41,32 @@ function readBody(req: http.IncomingMessage, limit = 1_000_000): Promise<string>
   });
 }
 
+/** index.html with every <staticDir>/icons/*.svg inlined as window.__ICONS data URIs. Null when there are no icons. */
+const htmlCache = new Map<string, string>();
+export function indexHtmlWithIcons(staticDir: string): string | null {
+  const cached = htmlCache.get(staticDir);
+  if (cached !== undefined) return cached;
+  const indexFile = path.join(staticDir, 'index.html');
+  if (!fs.existsSync(indexFile)) return null;
+  let html = fs.readFileSync(indexFile, 'utf8');
+  const iconsDir = path.join(staticDir, 'icons');
+  const map: Record<string, string> = {};
+  try {
+    for (const f of fs.readdirSync(iconsDir)) {
+      if (!f.endsWith('.svg')) continue;
+      map[f] = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(iconsDir, f)).toString('base64');
+    }
+  } catch {
+    // icons folder missing: fine
+  }
+  if (Object.keys(map).length) {
+    const tag = `<script>window.__ICONS=${JSON.stringify(map).replace(/</g, '\\u003c')}</script>`;
+    html = html.includes('</head>') ? html.replace('</head>', () => tag + '</head>') : tag + html;
+  }
+  htmlCache.set(staticDir, html);
+  return html;
+}
+
 function serveStatic(staticDir: string, urlPath: string, res: http.ServerResponse) {
   let rel = decodeURIComponent(urlPath.split('?')[0]);
   let file = path.join(staticDir, path.normalize(rel));
@@ -54,6 +80,14 @@ function serveStatic(staticDir: string, urlPath: string, res: http.ServerRespons
     file = path.join(staticDir, 'index.html');
     if (!fs.existsSync(file)) {
       res.writeHead(404).end('Frontend not built');
+      return;
+    }
+  }
+  if (path.basename(file) === 'index.html' && path.dirname(file) === path.resolve(staticDir)) {
+    const html = indexHtmlWithIcons(path.resolve(staticDir));
+    if (html !== null) {
+      res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+      res.end(html);
       return;
     }
   }

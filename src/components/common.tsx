@@ -3,6 +3,17 @@ import type { Classification, Score } from '../types';
 import { CLASSIFICATION_INFO } from '../types';
 import { formatScore } from '../lib/winprob';
 
+declare global {
+  interface Window {
+    __ICONS?: Record<string, string>;
+  }
+}
+
+/** Prefer the data URI the server inlined into index.html; fall back to a request. */
+function iconSrc(file: string): string {
+  return (typeof window !== 'undefined' ? window.__ICONS?.[file] : undefined) ?? import.meta.env.BASE_URL + 'icons/' + file;
+}
+
 export function ClassIcon({ c, size = 18, title }: { c: Classification; size?: number; title?: string }) {
   const info = CLASSIFICATION_INFO[c];
   const [failed, setFailed] = useState(false);
@@ -16,7 +27,7 @@ export function ClassIcon({ c, size = 18, title }: { c: Classification; size?: n
         alt={info.label}
         width={size}
         height={size}
-        src={import.meta.env.BASE_URL + 'icons/' + info.iconFile}
+        src={iconSrc(info.iconFile)}
         onError={() => setFailed(true)}
       />
     );
@@ -58,7 +69,7 @@ export function NamedIcon({ name, size = 18, fallback, title }: { name: string; 
         alt={fallback}
         width={size}
         height={size}
-        src={import.meta.env.BASE_URL + 'icons/' + name + '.svg'}
+        src={iconSrc(name + '.svg')}
         onError={() => setFailed(true)}
       />
     );
