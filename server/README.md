@@ -40,6 +40,14 @@ Needs a native Stockfish: set `STOCKFISH_PATH=/path/to/stockfish` (otherwise `st
 | `STATIC_DIR` | ./dist | Built frontend |
 | `LIVE_ENGINES` | 2 | Max live WebSocket engines at once |
 | `STOCKFISH_PATH` | auto | Stockfish binary (the entrypoint picks avx2 or generic) |
+| `NODE_ENV` | unset (`production` in Docker) | In production the app is gated by GitHub login and fails closed (503) if the auth vars are missing |
+| `AUTH_MODE` | `github` in production, `off` otherwise | `off` is refused in production |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | - | GitHub OAuth App credentials |
+| `ALLOWED_GITHUB_USERS` | - | Comma-separated GitHub usernames allowed in (case-insensitive) |
+| `SESSION_SECRET` | - | At least 32 characters; signs session cookies |
+| `PUBLIC_URL` | - | Public https URL, no trailing slash (OAuth callback is `PUBLIC_URL/auth/callback`) |
+
+Set the auth variables with `deploy/setup-auth.sh` (writes `.env`). `/api/health` and `/auth/*` are the only routes reachable without a session.
 
 ## Deploy
 

@@ -62,8 +62,13 @@ async function local_deleteReview(id: string): Promise<void> {
 
 const useServer = () => loadSettings().engine === 'server';
 
+function redirectIfUnauthorized(r: Response) {
+  if (r.status === 401 && typeof window !== 'undefined') window.location.href = '/auth/login';
+}
+
 async function api(path: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(`/api/history${path}`, init);
+  redirectIfUnauthorized(r);
   if (!r.ok && r.status !== 404) throw new Error(`History server error ${r.status}`);
   return r;
 }
@@ -128,6 +133,7 @@ export async function importLocalHistory(): Promise<void> {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(batch),
         });
+        redirectIfUnauthorized(r);
         if (!r.ok) return;
       }
     }

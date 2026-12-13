@@ -1,3 +1,4 @@
+import { getCurrentUser } from '../lib/auth';
 import type { AnalyzeOptions, EngineSettings, LiveEngine, PositionAnalysis } from '../types';
 
 type Uci = Record<string, string | number | boolean>;
@@ -30,7 +31,9 @@ export class ServerLiveEngine implements LiveEngine {
     if (this.ws || this.disposed) return;
     const ws = this.makeSocket();
     this.ws = ws;
+    let opened = false;
     ws.onopen = () => {
+      opened = true;
       this.retry = 0;
       for (const r of this.reqs.values()) ws.send(JSON.stringify(r.msg));
     };
@@ -38,6 +41,12 @@ export class ServerLiveEngine implements LiveEngine {
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
+      if (!opened) {
+        // Never connected: maybe the session expired. Redirect to login instead of looping.
+        void getCurrentUser(true).then((u) => {
+          if (u === 'unauthorized') window.location.href = '/auth/login';
+        });
+      }
       for (const [id, r] of [...this.reqs]) {
         if (!r.resumable) {
           this.reqs.delete(id);

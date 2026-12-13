@@ -11,7 +11,11 @@ services:
     mem_limit: 1536m
     volumes:
       - chess-data:/data
+    env_file:
+      - path: .env
+        required: false
     environment:
+      NODE_ENV: production
       ENGINE_THREADS: "3"
 
   bench:

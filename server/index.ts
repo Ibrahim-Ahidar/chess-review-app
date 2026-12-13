@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
 import { HistoryStore } from './history';
 import { ReviewManager } from './manager';
+import { createAuth } from './auth';
 import { attachLiveEngine } from './live';
 import { NativeEngine } from './native-engine';
 import { nativePoolFactory, stockfishBinary } from './pool';
@@ -17,9 +18,11 @@ const staticDir = process.env.STATIC_DIR ?? path.join(root, 'dist');
 
 const history = new HistoryStore(dataDir);
 const manager = new ReviewManager({ dataDir, idleMs, onSaved: (r) => history.put(r), createPool: nativePoolFactory(stockfishBinary(), threads, engines) });
-const server = createApp(manager, staticDir, history);
+const auth = createAuth();
+const server = createApp(manager, staticDir, history, auth);
 attachLiveEngine(server, {
   idleMs,
+  authorize: (req) => auth.authorizeUpgrade(req),
   maxEngines: parseInt(process.env.LIVE_ENGINES ?? '2', 10),
   createEngine: () => NativeEngine.create(stockfishBinary(), threads, 128),
 });

@@ -21,6 +21,8 @@ export interface LiveOptions {
   /** Max engines running at once across all sockets. */
   maxEngines?: number;
   path?: string;
+  /** Return false to refuse the upgrade with 401. */
+  authorize?: (req: http.IncomingMessage) => boolean;
 }
 
 interface ClientMsg {
@@ -43,6 +45,11 @@ export function attachLiveEngine(server: http.Server, o: LiveOptions) {
 
   server.on('upgrade', (req, socket, head) => {
     if (new URL(req.url ?? '/', 'http://x').pathname !== path) return; // not ours
+    if (o.authorize && !o.authorize(req)) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => handle(ws));
   });
 

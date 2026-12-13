@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ReviewManager, ReviewRequest } from './manager';
 import { HistoryStore } from './history';
+import { createAuth, type Auth } from './auth';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -64,14 +65,15 @@ function serveStatic(staticDir: string, urlPath: string, res: http.ServerRespons
   fs.createReadStream(file).pipe(res);
 }
 
-export function createApp(manager: ReviewManager, staticDir: string, history?: HistoryStore): http.Server {
-  return http.createServer(async (req, res) => {
+export function createApp(manager: ReviewManager, staticDir: string, history?: HistoryStore, auth: Auth = createAuth()): http.Server {
+  const server = http.createServer(async (req, res) => {
     // Needed by the browser (WASM) engine, which uses SharedArrayBuffer.
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
     const url = new URL(req.url ?? '/', 'http://x');
     const p = url.pathname;
     try {
+      if (await auth.handle(req, res)) return;
       if (p === '/api/health' && req.method === 'GET') {
         return json(res, 200, { ok: true, engineRunning: manager.engineRunning });
       }
@@ -162,4 +164,5 @@ export function createApp(manager: ReviewManager, staticDir: string, history?: H
       else res.end();
     }
   });
+  return server;
 }
