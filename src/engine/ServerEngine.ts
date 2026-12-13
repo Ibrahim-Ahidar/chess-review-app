@@ -62,6 +62,7 @@ export async function submitReview(job: ServerJob, settings: EngineSettings): Pr
   } catch {
     throw new Error('Engine server offline');
   }
+  if (r.status === 401 && typeof window !== 'undefined') window.location.href = '/auth/login';
   const body = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
   if (!r.ok || !body.id) throw new Error(body.error ?? `Server error ${r.status}`);
   return body.id;
