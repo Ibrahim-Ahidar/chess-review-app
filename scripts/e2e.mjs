@@ -27,7 +27,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 await ctx.addInitScript(([d, mp]) => {
   if (!localStorage.getItem('chess-review-settings'))
-    localStorage.setItem('chess-review-settings', JSON.stringify({ mode: 'depth', depth: d, movetime: 1000, threads: Math.max(1, (navigator.hardwareConcurrency || 4) - 1), hash: 256, multipv: mp }));
+    localStorage.setItem('chess-review-settings', JSON.stringify({ engine: 'browser', mode: 'depth', depth: d, movetime: 1000, threads: Math.max(1, (navigator.hardwareConcurrency || 4) - 1), hash: 256, multipv: mp }));
 }, [DEPTH, Number(process.env.E2E_MPV || 3)]);
 if (process.env.E2E_POOL) {
   const [n, threads] = process.env.E2E_POOL.split('x').map(Number);
@@ -97,6 +97,45 @@ ok((await page.getByTestId('eval-after').count()) > 0, 'variation move has eval'
 await page.screenshot({ path: join(SHOTS, '5-variation.png') });
 await page.getByTestId('back-main').click();
 ok((await page.getByTestId('back-main').count()) === 0, 'Back to main line works');
+
+// board variations: drag a non-game move mid-review, then keep playing both colours
+{
+  await page.getByTestId('move').nth(20).click();
+  const dragMove = async (from, to) => {
+    const a = await page.locator(`#chessboard-square-${from}`).boundingBox();
+    const b = await page.locator(`#chessboard-square-${to}`).boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 5, a.y + a.height / 2 + 5, { steps: 3 });
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+    await page.mouse.up();
+  };
+  const varIcons = () => page.getByTestId('variation').last().getByTestId('cicon').count();
+  let lastFen = await page.getByTestId('board').getAttribute('data-fen');
+  const sides = new Set();
+  for (let i = 0; i < 4; i++) {
+    const g = new Chess(lastFen);
+    sides.add(g.turn());
+    // quiet last-listed move: differs from the game's next move in practice (the game plays its own choice)
+    const cand = g.moves({ verbose: true }).filter((m) => !m.captured);
+    const m = cand[cand.length - 1];
+    await dragMove(m.from, m.to);
+    await page.waitForFunction((f) => document.querySelector('[data-testid="board"]')?.getAttribute('data-fen') !== f, lastFen, { timeout: 5000 }).catch(() => {});
+    lastFen = await page.getByTestId('board').getAttribute('data-fen');
+    ok(new Chess(lastFen).turn() !== g.turn(), `dragged move ${i + 1} (${m.san}) played`);
+    if (i === 0) {
+      await page.getByTestId('variation').last().waitFor({ timeout: 5000 }).catch(() => {});
+      ok((await page.getByTestId('variation').count()) > 0, 'side line appears in move list after dragging a non-game move');
+    }
+    const t = Date.now();
+    while (Date.now() - t < 20_000 && (await varIcons()) < i + 1) await page.waitForTimeout(200);
+    ok((await varIcons()) >= i + 1, `side-line move ${i + 1} gets a classification icon`);
+    ok(await page.getByTestId('badge').isVisible().catch(() => false), `board badge shows on side-line move ${i + 1}`);
+  }
+  ok(sides.size === 2, 'side-line moves played for both colours');
+  await page.screenshot({ path: join(SHOTS, '5b-board-variation.png') });
+  await page.getByTestId('back-main').click();
+}
 
 // keyboard
 const before = await page.getByTestId('board').getAttribute('data-fen');
