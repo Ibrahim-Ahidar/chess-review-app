@@ -29,11 +29,11 @@ export const EvalGraph = memo(function EvalGraph({ nodes, curPly, onJump }: { no
   return (
     <div className="evalgraph" data-testid="evalgraph" onClick={click}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-        <rect x="0" y="0" width={W} height={H} fill="#3a3834" />
-        {area && <polygon points={area} fill="#e8e6e1" opacity="0.92" />}
-        <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="#888" strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-        {line && <polyline points={line} fill="none" stroke="#999" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
-        <line x1={x(curPly)} x2={x(curPly)} y1="0" y2={H} stroke="#f7c631" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <rect className="eg-bg" x="0" y="0" width={W} height={H} />
+        {area && <polygon className="eg-area" points={area} />}
+        <line className="eg-mid" x1="0" x2={W} y1={H / 2} y2={H / 2} strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+        {line && <polyline className="eg-line" points={line} fill="none" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
+        <line className="eg-cursor" x1={x(curPly)} x2={x(curPly)} y1="0" y2={H} strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
       {nodes.map((nd, i) =>
         nd.review && DOT.has(nd.review.classification) && ys[i + 1] !== undefined ? (

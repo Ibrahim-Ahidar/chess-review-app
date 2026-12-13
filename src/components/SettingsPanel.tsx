@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { defaultSettings, type EngineSettings } from '../types';
 import { loadSettingsTab, saveSettingsTab, type SettingsTab } from '../hooks/settings';
 import { EngineChoice } from './EngineChoice';
@@ -53,6 +53,29 @@ function AdvancedSettings({ s, onChange }: { s: EngineSettings; onChange: (s: En
   );
 }
 
+/** Shows a Sign out link only when a login session exists (GET /auth/me returns 200). */
+function SignOut() {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch('/auth/me')
+      .then((r) => live && setSignedIn(r.status === 200))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!signedIn) return null;
+  return (
+    <div className="settings-account" data-testid="account">
+      <span className="muted">Signed in</span>
+      <a href="/auth/logout" data-testid="sign-out">
+        Sign out
+      </a>
+    </div>
+  );
+}
+
 const PRESETS = [
   { id: 'fast', label: 'Fast', hint: 'Depth 14, about 30 s per game', depth: 14, multipv: 2 },
   { id: 'normal', label: 'Normal', hint: 'Depth 18, about 1 min', depth: 18, multipv: 3 },
@@ -96,6 +119,7 @@ export function SettingsPanel({ s, onChange }: { s: EngineSettings; onChange: (s
       ) : (
         <AdvancedSettings s={s} onChange={onChange} />
       )}
+      <SignOut />
     </div>
   );
 }

@@ -364,7 +364,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
   const bestShown = r && r.bestMove && r.bestMove !== cur.uci && (!retry || retry.shown);
   const bestMove = bestShown ? r?.bestMove : undefined;
   const arrows = useMemo<BoardArrow[]>(
-    () => (bestMove ? [{ from: bestMove.slice(0, 2), to: bestMove.slice(2, 4), color: '#2e9d3c' }] : []),
+    () => (bestMove ? [{ from: bestMove.slice(0, 2), to: bestMove.slice(2, 4), color: '#e0a526' }] : []),
     [bestMove],
   );
   const boardFen = retry && cur.parent ? cur.parent.fen : cur.fen;

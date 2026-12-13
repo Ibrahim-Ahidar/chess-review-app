@@ -78,10 +78,10 @@ export const Board = memo(function Board({ fen, flipped, last, badge, arrows, on
           animationDurationInMs: 180,
           allowDrawingArrows: true,
           clearArrowsOnClick: true,
-          darkSquareStyle: { backgroundColor: '#739552' },
-          lightSquareStyle: { backgroundColor: '#ebecd0' },
-          darkSquareNotationStyle: { color: '#ebecd0', fontWeight: 600 },
-          lightSquareNotationStyle: { color: '#739552', fontWeight: 600 },
+          darkSquareStyle: { backgroundColor: 'var(--sq-dark)' },
+          lightSquareStyle: { backgroundColor: 'var(--sq-light)' },
+          darkSquareNotationStyle: { color: 'var(--sq-light)', fontWeight: 600 },
+          lightSquareNotationStyle: { color: 'var(--sq-dark)', fontWeight: 600 },
           onPieceDrop: ({ sourceSquare, targetSquare }) => {
             setSel(null);
             if (!targetSquare || sourceSquare === targetSquare) return false;
