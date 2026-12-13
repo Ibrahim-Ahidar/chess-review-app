@@ -4,8 +4,7 @@ A local, offline chess game review app (Chess.com-style) powered by Stockfish 19
 
 ## Start
 
-- Windows: double-click `start.bat` (installs dependencies on first run, starts the dev server, opens http://localhost:5173).
-- Or manually: `npm install`, then `npm run dev`, and open http://localhost:5173.
+- Local dev: `npm install`, then `npm run dev`, and open http://localhost:5173.
 - Production build: `npm run build`, then `npm run preview`.
 
 Paste a PGN (or a FEN to open explore mode), press **Review**. "Load test game" fills in a sample.
