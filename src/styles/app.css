@@ -324,7 +324,7 @@ fieldset.side legend { font-size: var(--text-xs); color: var(--muted); padding: 
 
 /* ---------- server banner ---------- */
 .server-banner { background: var(--danger); color: var(--bg); padding: var(--s-2) var(--s-3); text-align: center; font-size: var(--text-sm); font-weight: 550; }
-.server-banner button { margin-left: var(--s-2); }
+.server-banner button { margin-left: var(--s-2); background: var(--bg); color: var(--danger); border-color: var(--bg); }
 
 /* ---------- misc ---------- */
 .spin { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 3px solid rgba(255,255,255,.35); border-top-color: #fff; background: rgba(40,40,40,.7); animation: spin .8s linear infinite; }
