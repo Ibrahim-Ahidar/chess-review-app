@@ -11,6 +11,8 @@ services:
     mem_limit: 1536m
     volumes:
       - chess-data:/data
+      # chess.com-style move icons: copied to the server outside git (not in this public repo)
+      - ./brilliance_v2/svg:/app/dist/icons:ro
     env_file:
       - path: .env
         required: false
