@@ -119,8 +119,12 @@ ok((await page.getByTestId('back-main').count()) === 0, 'Back to main line works
     // quiet last-listed move: differs from the game's next move in practice (the game plays its own choice)
     const cand = g.moves({ verbose: true }).filter((m) => !m.captured);
     const m = cand[cand.length - 1];
-    await dragMove(m.from, m.to);
-    await page.waitForFunction((f) => document.querySelector('[data-testid="board"]')?.getAttribute('data-fen') !== f, lastFen, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await dragMove(m.from, m.to);
+      const moved = await page.waitForFunction((f) => document.querySelector('[data-testid="board"]')?.getAttribute('data-fen') !== f, lastFen, { timeout: 3000 }).then(() => true, () => false);
+      if (moved) break;
+    }
     lastFen = await page.getByTestId('board').getAttribute('data-fen');
     ok(new Chess(lastFen).turn() !== g.turn(), `dragged move ${i + 1} (${m.san}) played`);
     if (i === 0) {
