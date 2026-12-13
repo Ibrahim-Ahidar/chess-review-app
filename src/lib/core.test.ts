@@ -4,6 +4,7 @@ import { winPercentCp, winPercentWhite } from './winprob';
 import { moveAccuracy, gameAccuracy, estimateRating } from './accuracy';
 import { Chess } from 'chess.js';
 import { classifyMove } from './classify';
+import { isSacrifice } from './material';
 import { explainMove } from './explain';
 import type { PositionAnalysis, PvLine } from '../types';
 
@@ -318,5 +319,21 @@ describe('miss / brilliant / great rules', () => {
     const before = pa(MID, [line(1, 30, 'e1g1'), line(2, -300, 'd1c2'), line(3, -400, 'a2a3')]);
     const r = classifyMove({ fenBefore: MID, fenAfter: 'x', uci: 'e1g1', color: 'w', before, after: pa('x', [line(1, 30, 'a7a6')]), bookSoFar: false });
     expect(r.classification).toBe('great');
+  });
+});
+
+describe('isSacrifice', () => {
+  it('counts a queen left en prise that leads to mate (Opera Game 16.Qb8+)', () => {
+    const before = '4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16';
+    const g = new Chess(before);
+    g.move('Qb8+');
+    expect(isSacrifice(before, g.fen(), 'w', 'b8', ['d7b8', 'd1d8'])).toBe(true);
+  });
+  it('does not count an even trade (Bxc6 dxc6)', () => {
+    const g = new Chess();
+    for (const m of ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6']) g.move(m);
+    const before = g.fen();
+    g.move('Bxc6');
+    expect(isSacrifice(before, g.fen(), 'w', 'c6', ['d7c6', 'e1g1'])).toBe(false);
   });
 });

@@ -84,7 +84,9 @@ export function classifyMove(inp: ClassifyInput): ClassifyResult {
   const othersBestWin = others.length ? Math.max(...others.map((l) => winPercent(l.score, color))) : null;
 
   // brilliant
-  if (winLoss <= 2 && bestWin < 98 && playedWin >= 50 && playedWin >= bestWin - 2) {
+  const matesAfter = evalAfter.type === 'mate' && (evalAfter.value > 0 ? 'w' : 'b') === color;
+  // Already completely winning only counts when the sacrifice starts a forced mate.
+  if (winLoss <= 2 && (bestWin < 98 || matesAfter) && playedWin >= 50 && playedWin >= bestWin - 2) {
     const pvAfter = (playedLine ?? best)?.uci.slice(1) ?? [];
     const to = uci.slice(2, 4) as Square;
     if (isSacrifice(inp.fenBefore, inp.fenAfter, color, to, pvAfter)) return res('brilliant');

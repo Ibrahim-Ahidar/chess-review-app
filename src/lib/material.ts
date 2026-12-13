@@ -160,6 +160,16 @@ export function isSacrifice(fenBefore: string, fenAfter: string, color: Color, m
     (h) => PIECE_VALUE[h.piece] >= 3 && (h.square === movedTo || !hangingBefore.has(h.square)),
   );
   if (sacrificable.length === 0) return false;
+  // A piece left en prise that would cost at least 2 points to take is a sacrifice, even when the
+  // engine line wins it back later (the usual reason a sacrifice is good).
+  let captured = 0;
+  try {
+    const c = new Chess(fenBefore).get(movedTo);
+    if (c && c.color !== color) captured = PIECE_VALUE[c.type];
+  } catch {
+    /* ignore */
+  }
+  if (sacrificable.some((h) => h.loss - (h.square === movedTo ? captured : 0) >= 2)) return true;
   const before = materialBalance(fenBefore, color);
   const after = materialBalance(playLine(fenAfter, pv, 8), color);
   return before - after >= 2;
