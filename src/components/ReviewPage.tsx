@@ -25,7 +25,6 @@ interface Props {
   job?: ReviewJob;
   preloaded?: GameReview;
   settings: EngineSettings;
-  onExit: () => void;
 }
 
 const BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -35,7 +34,7 @@ function optsFor(s: EngineSettings): AnalyzeOptions {
   return s.mode === 'depth' ? { depth: s.depth, multipv: s.multipv } : { movetime: s.movetime, multipv: s.multipv };
 }
 
-export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
+export function ReviewPage({ job, preloaded, settings }: Props) {
   const tree = useMemo(() => {
     if (preloaded) return GameTree.fromSans(preloaded.meta.startFen, preloaded.sans);
     return GameTree.fromSans(job!.startFen, job!.sans);
@@ -397,9 +396,6 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
   if (error)
     return (
       <div className="page">
-        <header className="topbar">
-          <TopbarMenu items={[{ key: 'back', label: 'Back', icon: <Ic.IconBack />, onClick: onExit }]} />
-        </header>
         <div className="error" role="alert">
           {error}
         </div>
@@ -420,11 +416,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
 
   return (
     <div className="page review-page">
-      <header className="topbar">
-        <button className="tb-item tb-back" onClick={onExit} data-testid="back" title="New / History">
-          <Ic.IconBack />
-          <span>New / History</span>
-        </button>
+      <header className="pagebar">
         <div className="players" title={`${meta.white} vs ${meta.black}`}>
           <span>{meta.white}</span> <span className="muted">vs</span> <span>{meta.black}</span>
         </div>

@@ -6,12 +6,6 @@ import { playSound, soundFor } from '../hooks/sound';
 import { CLASSIFICATION_INFO, type GameReview } from '../types';
 import { Board } from './Board';
 import './PuzzlePage.css';
-import { TopbarMenu } from './TopbarMenu';
-import * as Ic from './NavIcons';
-
-interface Props {
-  onBack: () => void;
-}
 
 type Status = 'ask' | 'wrong' | 'solved' | 'shown';
 
@@ -25,7 +19,7 @@ function applyUci(fen: string, uci: string): { fen: string; san: string; from: s
   }
 }
 
-export function PuzzlePage({ onBack }: Props) {
+export function PuzzlePage() {
   const [all, setAll] = useState<Puzzle[] | null>(null);
   const [blundersOnly, setBlundersOnly] = useState(false);
   const [side, setSide] = useState<'w' | 'b' | 'both'>('both');
@@ -127,9 +121,8 @@ export function PuzzlePage({ onBack }: Props) {
 
   return (
     <div className="page puzzle-page">
-      <header className="topbar">
+      <header className="pagebar">
         <h1>Practise your mistakes</h1>
-        <TopbarMenu items={[{ key: 'back', label: 'Back', icon: <Ic.IconBack />, onClick: onBack }]} />
       </header>
       <main className="puzzle-main" data-testid="puzzles">
         {all === null && <div className="muted">Loading…</div>}

@@ -3,6 +3,7 @@ import { useSettings } from './hooks/settings';
 import { InputPage, type ReviewJob } from './components/InputPage';
 import { HistoryPage } from './components/HistoryPage';
 import { PuzzlePage } from './components/PuzzlePage';
+import { AppNav, type NavKey } from './components/AppNav';
 import { ReviewPage } from './components/ReviewPage';
 import { getReview, importLocalHistory } from './lib/cache';
 import { ServerBanner } from './components/ServerBanner';
@@ -19,19 +20,20 @@ function Routes({ settings, setSettings }: { settings: EngineSettings; setSettin
   const [view, setView] = useState<View>(() => {
     // Reopened tab: resume the review that was running on the server.
     const a = loadActive();
-    return a ? { k: 'review', key: 0, job: a.job, settings: a.settings } : { k: 'input' };
+    return a ? { k: 'review', key: 0, job: a.job, settings: a.settings } : { k: 'history' };
   });
   const [n, setN] = useState(0);
-  const exitReview = () => {
+  const navigate = (k: NavKey) => {
     clearActive();
-    setView({ k: 'input' });
+    setView(k === 'new' ? { k: 'input' } : { k });
   };
+  const active: NavKey | null = view.k === 'input' ? 'new' : view.k === 'review' ? null : view.k;
 
-  if (view.k === 'puzzles') return <PuzzlePage onBack={() => setView({ k: 'history' })} />;
-  if (view.k === 'history')
-    return (
+  let body;
+  if (view.k === 'puzzles') body = <PuzzlePage />;
+  else if (view.k === 'history')
+    body = (
       <HistoryPage
-        onBack={() => setView({ k: 'input' })}
         onPractise={() => setView({ k: 'puzzles' })}
         onOpen={(id) =>
           void getReview(id).then((r) => {
@@ -43,26 +45,31 @@ function Routes({ settings, setSettings }: { settings: EngineSettings; setSettin
         }
       />
     );
-  if (view.k === 'review')
-    return (
+  else if (view.k === 'review')
+    body = (
       <ReviewPage
         key={view.key}
         job={view.job}
         preloaded={view.pre}
         settings={view.settings}
-        onExit={exitReview}
       />
     );
-  return (
+  else
+    body = (
     <InputPage
       settings={settings}
       onSettings={setSettings}
-      onHistory={() => setView({ k: 'history' })}
       onStart={(job) => {
         setN(n + 1);
         setView({ k: 'review', key: n + 1, job, settings });
       }}
     />
+  );
+  return (
+    <>
+      <AppNav active={active} onNavigate={navigate} />
+      {body}
+    </>
   );
 }
 

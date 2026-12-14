@@ -122,14 +122,14 @@ textarea { width: 100%; resize: vertical; font-family: var(--font-mono); font-si
 /* ---------- page shell ---------- */
 .page { max-width: 1280px; margin: 0 auto; padding: 0 var(--s-4) var(--s-6); }
 .page.review-page { max-width: none; padding: 0; }
-.topbar {
+.pagebar {
   display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
   padding: var(--s-3) 0; margin-bottom: var(--s-3);
   border-bottom: 1px solid var(--border);
 }
-.topbar h1 { margin: 0; font-size: var(--text-xl); }
-.topbar h1::before { content: ''; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.45em; background: var(--accent); border-radius: 2px; }
-.topbar > span, .topbar-actions { display: flex; gap: var(--s-1); flex-wrap: wrap; justify-content: flex-end; }
+.pagebar h1 { margin: 0; font-size: var(--text-xl); }
+.pagebar h1::before { content: ''; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.45em; background: var(--accent); border-radius: 2px; }
+.pagebar > span, .topbar-actions { display: flex; gap: var(--s-1); flex-wrap: wrap; justify-content: flex-end; }
 .players { font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); text-align: center; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- input page ---------- */
@@ -235,7 +235,7 @@ fieldset.side legend { font-size: var(--text-xs); color: var(--muted); padding: 
   .layout { grid-template-columns: 1fr; gap: var(--s-4); }
   .board-wrap, .nav, .evalgraph { max-width: 100%; }
   .page { padding: 0 var(--s-3) var(--s-5); }
-  .topbar { flex-wrap: wrap; }
+  .pagebar { flex-wrap: wrap; }
   .players { order: -1; flex-basis: 100%; }
   .movelist { max-height: 260px; }
   .panel { padding: var(--s-3); }
@@ -298,8 +298,8 @@ fieldset.side legend { font-size: var(--text-xs); color: var(--muted); padding: 
 /* ==========================================================================
    Review page: chess.com-style analysis layout
    ========================================================================== */
-.topbar { background: var(--panel); border: 0; margin: 0 0 var(--s-3); padding: 0 var(--s-4); min-height: 48px; position: sticky; top: 0; z-index: 20; }
-.review-page .topbar { margin-bottom: 0; }
+.pagebar { background: var(--panel); border: 0; margin: 0 0 var(--s-3); padding: 0 var(--s-4); min-height: 48px; }
+.review-page .pagebar { margin-bottom: 0; }
 .players { font-weight: 700; font-size: var(--text-md); color: #fff; }
 .review-page .progress { margin: var(--s-2) var(--s-5) 0; }
 
@@ -369,10 +369,11 @@ fieldset.side legend { font-size: var(--text-xs); color: var(--muted); padding: 
 
 /* mobile: edge-to-edge board, stacked panel, sticky bottom nav */
 @media (max-width: 899px) {
-  .page { padding: 0 0 var(--s-5); }
-  .topbar { flex-wrap: nowrap; padding: 0 var(--s-2); gap: var(--s-1); }
+  .page { padding: 0 var(--s-3) var(--s-5); }
+  .page.review-page { padding: 0 0 var(--s-5); }
+  .pagebar { flex-wrap: nowrap; padding: 0 var(--s-2); gap: var(--s-1); }
   .players { order: 0; flex-basis: auto; font-size: var(--text-sm); }
-  .topbar button.link { padding: 6px 8px; min-width: 44px; min-height: 44px; font-size: var(--text-sm); }
+  .pagebar button.link { padding: 6px 8px; min-width: 44px; min-height: 44px; font-size: var(--text-sm); }
   .review-page .layout { gap: 0; display: block; }
   .board-col { padding: 0; }
   .board-wrap { gap: 0; max-width: 100%; }
@@ -390,11 +391,10 @@ fieldset.side legend { font-size: var(--text-xs); color: var(--muted); padding: 
 
 /* other pages: input max 760 centered, panels */
 .input-main, .history-main { max-width: 760px; }
-.page:not(.review-page) .topbar { margin-left: calc(-1 * var(--s-4)); margin-right: calc(-1 * var(--s-4)); }
 
 
 /* ---------- top navbar (icon items, mobile overflow menu) ---------- */
-.topbar { min-height: 48px; height: 48px; gap: var(--s-2); }
+.pagebar { min-height: 48px; height: 48px; gap: var(--s-2); }
 .tb-items { display: flex; align-items: center; gap: 4px; }
 .tb-item {
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px;
@@ -408,15 +408,15 @@ fieldset.side legend { font-size: var(--text-xs); color: var(--muted); padding: 
 .tb-dots:hover { background: #3C3A37; }
 .tb-dropdown { position: absolute; right: 0; top: calc(100% + 4px); min-width: 200px; background: #262522; border: 1px solid #3C3A37; border-radius: 5px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); padding: 4px; z-index: 40; display: flex; flex-direction: column; }
 .tb-dropdown .tb-item { width: 100%; min-height: 44px; justify-content: flex-start; }
-.topbar .tb-back { flex: none; }
-.topbar .players { min-width: 0; flex: 1 1 0; }
+.pagebar .tb-back { flex: none; }
+.pagebar .players { min-width: 0; flex: 1 1 0; }
 .players span { white-space: nowrap; }
 @media (max-width: 599px) {
   .tb-items { display: none; }
   .tb-more { display: block; }
-  .topbar .tb-back span { display: none; }
-  .topbar .tb-back { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
-  .page:not(.review-page) .topbar h1 { font-size: var(--text-lg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pagebar .tb-back span { display: none; }
+  .pagebar .tb-back { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+  .page:not(.review-page) .pagebar h1 { font-size: var(--text-lg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* ---------- move navigation (chess.com style) ---------- */
@@ -440,3 +440,32 @@ fieldset.side legend { font-size: var(--text-xs); color: var(--muted); padding: 
 @media (max-width: 899px) {
   .panel-foot .nav .nav-arrows button { min-height: 48px; height: 48px; }
 }
+/* ---------- global app navbar ---------- */
+.appnav { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--s-3); height: 52px; padding: 0 var(--s-4); background: var(--panel); border-bottom: 1px solid var(--border); }
+.appnav-brand { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; background: none; border: 0; box-shadow: none; margin: 0; font-size: var(--text-lg); font-weight: 700; color: #fff; }
+.appnav-brand:active:not(:disabled) { transform: none; box-shadow: none; }
+.appnav-logo { width: 14px; height: 14px; background: var(--accent); border-radius: 3px; flex: none; }
+.appnav-items { display: flex; align-items: stretch; gap: 4px; height: 100%; margin-left: auto; }
+.appnav-item { display: inline-flex; align-items: center; gap: 8px; min-height: 0; height: 100%; padding: 0 14px; margin: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; color: #E2E2E1; font-weight: 600; font-size: var(--text-sm); white-space: nowrap; }
+.appnav-item:hover:not(:disabled) { background: var(--panel2); color: #fff; }
+.appnav-item:active:not(:disabled) { transform: none; box-shadow: none; }
+.appnav-item.active { background: var(--panel2); color: #fff; box-shadow: inset 0 -3px 0 var(--accent); }
+.appnav-item svg { flex: none; }
+.pagebar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 48px; margin: var(--s-3) 0; }
+.review-page .pagebar { margin: 0; padding: 0 var(--s-4); background: var(--panel); border-bottom: 1px solid var(--border); }
+@media (max-width: 599px) {
+  .appnav { padding: 0 var(--s-2); gap: var(--s-1); height: 56px; }
+  .appnav-brand { padding: 0 4px; flex: none; }
+  .appnav-name { display: none; }
+  .appnav-items { flex: 1; justify-content: space-around; margin-left: 0; gap: 0; }
+  .appnav-item { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; padding: 0 2px; font-size: 11px; }
+  .page input:not([type='checkbox']):not([type='radio']), .page select { width: 100%; }
+  .input-row { flex-direction: column; align-items: stretch; }
+  .input-row label, fieldset.side { width: 100%; }
+  .page, .input-main, .history-main { min-width: 0; }
+  .puzzle-board { width: 100%; }
+  .puzzle-side, .play-side { width: 100%; max-width: 100%; min-width: 0; }
+  .play-card { min-width: 0; }
+}
+html, body { overflow-x: hidden; max-width: 100%; }
+.page:not(.review-page) .pagebar { background: none; padding: 0; height: auto; border: 0; }

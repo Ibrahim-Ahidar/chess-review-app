@@ -5,23 +5,21 @@ import * as Ic from './NavIcons';
 
 interface Props {
   onOpen: (id: string) => void;
-  onBack: () => void;
   onPractise: () => void;
 }
 
-export function HistoryPage({ onOpen, onBack, onPractise }: Props) {
+export function HistoryPage({ onOpen, onPractise }: Props) {
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const refresh = () => void listHistory().then(setItems);
   useEffect(refresh, []);
 
   return (
     <div className="page history-page">
-      <header className="topbar">
+      <header className="pagebar">
         <h1>History</h1>
         <TopbarMenu
           items={[
             { key: 'practise', label: 'Practise mistakes', icon: <Ic.IconPuzzle />, onClick: onPractise, testid: 'practise-mistakes' },
-            { key: 'new', label: 'New review', icon: <Ic.IconPlus />, onClick: onBack },
           ]}
         />
       </header>

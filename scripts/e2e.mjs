@@ -39,12 +39,14 @@ page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text(
 
 async function review() {
   await page.goto(URL_);
+  await page.getByTestId('nav-new').click();
   await page.getByTestId('pgn-input').fill(GAME);
   await page.getByTestId('review-btn').click();
   await page.getByTestId('board').waitFor();
 }
 
 await page.goto(URL_);
+await page.getByTestId('nav-new').click();
 ok(await page.evaluate(() => crossOriginIsolated), 'crossOriginIsolated is true');
 await page.screenshot({ path: join(SHOTS, '1-input.png') });
 
@@ -147,7 +149,6 @@ await page.keyboard.press('ArrowRight');
 ok((await page.getByTestId('board').getAttribute('data-fen')) !== before, 'ArrowRight moves forward');
 
 // history
-await page.getByTestId('back').click();
 await page.getByTestId('nav-history').click();
 await page.getByTestId('history-row').first().waitFor({ timeout: 5000 }).catch(() => {});
 ok((await page.getByTestId('history-row').count()) >= 1, 'history lists the review');
@@ -155,6 +156,7 @@ await page.screenshot({ path: join(SHOTS, '6-history.png') });
 
 // ---- new features (#14-#18) ----
 await page.goto(URL_);
+await page.getByTestId('nav-new').click();
 await page.getByTestId('pgn-input').fill(GAME);
 await page.getByTestId('review-btn').click();
 await page.getByTestId('summary').waitFor({ timeout: 60_000 });
@@ -211,7 +213,6 @@ await page.getByTestId('play-exit').click();
 ok((await page.getByTestId('play-engine').count()) === 0 && (await page.getByTestId('board').isVisible()), 'Exit returns to review');
 
 // puzzles from History
-await page.getByTestId('back').click();
 await page.getByTestId('nav-history').click();
 await page.getByTestId('practise-mistakes').click();
 await page.getByTestId('puzzle-board').waitFor({ timeout: 10_000 });
@@ -243,6 +244,7 @@ await page.route('https://api.chess.com/**', (r) => {
 });
 await page.route('https://lichess.org/api/**', (r) => r.fulfill({ status: 200, headers: cors, contentType: 'application/x-ndjson', body: JSON.stringify({ id: 'abc', pgn: MPGN.replace('mockuser', 'limock'), players: { white: { user: { name: 'limock' } }, black: { user: { name: 'rival' } } }, status: 'mate', winner: 'white', createdAt: 1735700000000, speed: 'blitz' }) + '\n' }));
 await page.goto(URL_);
+await page.getByTestId('nav-new').click();
 await page.getByTestId('import-site').selectOption('lichess');
 await page.getByTestId('import-user').fill('limock');
 await page.getByTestId('import-fetch').click();
@@ -264,6 +266,7 @@ await page.screenshot({ path: join(SHOTS, '14-imported.png') });
 // cached reload
 await page.reload();
 await page.goto(URL_);
+await page.getByTestId('nav-new').click();
 await page.getByTestId('pgn-input').fill(GAME);
 const t1 = Date.now();
 await page.getByTestId('review-btn').click();
@@ -273,6 +276,7 @@ ok(cached < 1, `cached review opens in ${cached.toFixed(2)} s (target < 1 s plus
 
 // parse error
 await page.goto(URL_);
+await page.getByTestId('nav-new').click();
 await page.getByTestId('pgn-input').fill('1. e4 e5 2. Nf3 Qxx9');
 await page.getByTestId('review-btn').click();
 ok(await page.getByTestId('parse-error').isVisible(), 'parse error shown: ' + (await page.getByTestId('parse-error').innerText()));

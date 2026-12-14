@@ -3,8 +3,6 @@ import type { EngineSettings, GameMeta } from '../types';
 import { parseGameInput } from '../lib/parse';
 import { SettingsPanel } from './SettingsPanel';
 import { ImportGames } from './ImportGames';
-import { TopbarMenu } from './TopbarMenu';
-import * as Ic from './NavIcons';
 
 export interface ReviewJob {
   startFen: string;
@@ -43,10 +41,9 @@ interface Props {
   settings: EngineSettings;
   onSettings: (s: EngineSettings) => void;
   onStart: (job: ReviewJob) => void;
-  onHistory: () => void;
 }
 
-export function InputPage({ settings, onSettings, onStart, onHistory }: Props) {
+export function InputPage({ settings, onSettings, onStart }: Props) {
   const [text, setText] = useState('');
   const [white, setWhite] = useState('');
   const [black, setBlack] = useState('');
@@ -81,12 +78,6 @@ export function InputPage({ settings, onSettings, onStart, onHistory }: Props) {
 
   return (
     <div className="page input-page">
-      <header className="topbar">
-        <h1>Chess Review</h1>
-        <TopbarMenu
-          items={[{ key: 'history', label: 'History', icon: <Ic.IconHistory />, onClick: onHistory, testid: 'nav-history' }]}
-        />
-      </header>
       <main className="input-main">
         <p className="muted">Paste a PGN, a list of moves (one per line is fine), or a FEN to explore a position.</p>
         <textarea
