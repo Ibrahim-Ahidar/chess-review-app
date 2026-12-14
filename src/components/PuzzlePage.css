@@ -3,7 +3,7 @@
 .puzzle-side { flex: 1; min-width: 260px; max-width: 420px; display: flex; flex-direction: column; gap: var(--s-3); }
 .puzzle-filters { display: flex; gap: var(--s-3); flex-wrap: wrap; align-items: center; font-size: var(--text-sm); color: var(--muted); }
 .puzzle-filters label { display: flex; gap: 6px; align-items: center; }
-.puzzle-prompt { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 650; }
+.puzzle-prompt { font-size: var(--text-xl); font-weight: 650; }
 .puzzle-fb { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-weight: 600; }
 .puzzle-fb.ok { background: var(--good-bg); color: var(--good); }
 .puzzle-fb.bad { background: var(--danger-bg); color: var(--danger); }

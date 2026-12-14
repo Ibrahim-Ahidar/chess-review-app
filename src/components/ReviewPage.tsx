@@ -406,6 +406,18 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
       </div>
     );
 
+  const playerBar = (side: 'w' | 'b') => {
+    const name = side === 'w' ? meta.white : meta.black;
+    const elo = meta.headers?.[side === 'w' ? 'WhiteElo' : 'BlackElo'];
+    return (
+      <div className={'player-bar ' + (side === 'w' ? 'pb-white' : 'pb-black')} data-testid={'player-' + side}>
+        <span className="pb-avatar" aria-hidden="true">{(name || '?').charAt(0).toUpperCase()}</span>
+        <span className="pb-name">{name}</span>
+        {elo && elo !== '?' && <span className="pb-rating">({elo})</span>}
+      </div>
+    );
+  };
+
   return (
     <div className="page review-page">
       <header className="topbar">
@@ -433,34 +445,20 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
       )}
       <div className="layout">
         <div className="board-col">
+          {playerBar(flipped ? 'w' : 'b')}
           <div className="board-wrap">
             <EvalBar score={score} flipped={flipped} />
             <Board fen={boardFen} flipped={flipped} last={last} badge={badge} arrows={arrows} onMove={onMove} />
           </div>
-          <div className="nav row">
-            <button onClick={() => goto(tree.root)} title="Start (Up)">
-              «
-            </button>
-            <button onClick={() => cur.parent && goto(cur.parent)} title="Back (Left)" data-testid="prev">
-              ‹
-            </button>
-            <button onClick={() => cur.children[0] && goto(cur.children[0])} title="Forward (Right)" data-testid="next">
-              ›
-            </button>
-            <button onClick={() => goto(tree.end(cur))} title="End (Down)">
-              »
-            </button>
-            <span className="grow" />
-            <button disabled={!prevMoment} onClick={() => prevMoment && goto(prevMoment)} data-testid="prev-moment">
-              Prev key
-            </button>
-            <button disabled={!nextMoment} onClick={() => nextMoment && goto(nextMoment)} data-testid="next-moment">
-              Next key
-            </button>
-          </div>
+          {playerBar(flipped ? 'b' : 'w')}
           {!fenOnly && <EvalGraph nodes={mainNodes} ver={mainVer} curPly={anchorPly} onJump={goto} />}
         </div>
         <div className="side-col">
+          <div className="panel-head">
+            <span className="panel-head-icon" aria-hidden="true">&#9822;</span>
+            <span>Game Review</span>
+          </div>
+          <div className="panel-body">
           {review && <SummaryCard review={review} white={meta.white} black={meta.black} elapsed={elapsed} />}
           {tree.inSideLine(cur) && (
             <div className="sideline-banner" data-testid="sideline-banner" role="status">
@@ -498,6 +496,30 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
               {CLASSIFICATION_INFO[cur.review.classification].label}
             </div>
           )}
+          </div>
+          <div className="panel-foot">
+          <div className="nav row">
+            <button onClick={() => goto(tree.root)} title="Start (Up)">
+              «
+            </button>
+            <button onClick={() => cur.parent && goto(cur.parent)} title="Back (Left)" data-testid="prev">
+              ‹
+            </button>
+            <button onClick={() => cur.children[0] && goto(cur.children[0])} title="Forward (Right)" data-testid="next">
+              ›
+            </button>
+            <button onClick={() => goto(tree.end(cur))} title="End (Down)">
+              »
+            </button>
+            <span className="grow" />
+            <button disabled={!prevMoment} onClick={() => prevMoment && goto(prevMoment)} data-testid="prev-moment">
+              Prev key
+            </button>
+            <button disabled={!nextMoment} onClick={() => nextMoment && goto(nextMoment)} data-testid="next-moment">
+              Next key
+            </button>
+          </div>
+          </div>
         </div>
       </div>
     </div>
