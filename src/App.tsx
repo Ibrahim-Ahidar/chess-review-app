@@ -20,7 +20,7 @@ function Routes({ settings, setSettings }: { settings: EngineSettings; setSettin
   const [view, setView] = useState<View>(() => {
     // Reopened tab: resume the review that was running on the server.
     const a = loadActive();
-    return a ? { k: 'review', key: 0, job: a.job, settings: a.settings } : { k: 'history' };
+    return a ? { k: 'review', key: 0, job: a.job, settings: a.settings } : { k: 'input' };
   });
   const [n, setN] = useState(0);
   const navigate = (k: NavKey) => {

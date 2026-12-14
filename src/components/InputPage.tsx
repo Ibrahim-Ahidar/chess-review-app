@@ -45,6 +45,7 @@ interface Props {
 
 export function InputPage({ settings, onSettings, onStart }: Props) {
   const [text, setText] = useState('');
+  const [manual, setManual] = useState(false);
   const [white, setWhite] = useState('');
   const [black, setBlack] = useState('');
   const [side, setSide] = useState<'w' | 'b' | null>(null);
@@ -55,10 +56,12 @@ export function InputPage({ settings, onSettings, onStart }: Props) {
     const r = parseGameInput(src);
     if (!r.ok) {
       setError(r.error);
+      setManual(true);
       return;
     }
     if (!r.isFenOnly && r.sans.length === 0) {
       setError('No moves found. Paste a PGN, a list of moves, or a FEN.');
+      setManual(true);
       return;
     }
     setError(null);
@@ -79,64 +82,6 @@ export function InputPage({ settings, onSettings, onStart }: Props) {
   return (
     <div className="page input-page">
       <main className="input-main">
-        <p className="muted">Paste a PGN, a list of moves (one per line is fine), or a FEN to explore a position.</p>
-        <textarea
-          data-testid="pgn-input"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={'1. e4 e5 2. Nf3 Nc6 ...'}
-          spellCheck={false}
-          rows={12}
-        />
-        {error && (
-          <div className="error" data-testid="parse-error" role="alert">
-            {error}
-          </div>
-        )}
-        <div className="input-row">
-          <label>
-            White
-            <input data-testid="name-white" value={white} onChange={(e) => setWhite(e.target.value)} placeholder="White" />
-          </label>
-          <label>
-            Black
-            <input data-testid="name-black" value={black} onChange={(e) => setBlack(e.target.value)} placeholder="Black" />
-          </label>
-          <fieldset className="side">
-            <legend>I am</legend>
-            {(
-              [
-                ['w', 'White'],
-                ['b', 'Black'],
-                [null, 'Neither'],
-              ] as const
-            ).map(([v, label]) => (
-              <label key={label} className="radio">
-                <input type="radio" name="side" checked={side === v} onChange={() => setSide(v)} data-testid={`side-${v ?? 'none'}`} />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-        </div>
-        <div className="input-row">
-          <button className="primary" data-testid="review-btn" onClick={() => go()}>
-            Review
-          </button>
-          <button
-            className="link"
-            data-testid="load-test"
-            onClick={() => {
-              setText(TEST_GAME);
-              setError(null);
-            }}
-          >
-            Load test game
-          </button>
-          <button className="link" onClick={() => setShowSettings((v) => !v)} data-testid="toggle-settings">
-            {showSettings ? 'Hide' : 'Engine'} settings
-          </button>
-        </div>
-        {showSettings && <SettingsPanel s={settings} onChange={onSettings} />}
         <ImportGames
           onPick={(g) => {
             setText(g.pgn);
@@ -144,6 +89,78 @@ export function InputPage({ settings, onSettings, onStart }: Props) {
             go(g.pgn, g.userColor, [g.white, g.black]);
           }}
         />
+        {!manual ? (
+          <button className="link manual-toggle" data-testid="show-manual" onClick={() => setManual(true)}>
+            Paste a game manually (PGN / moves / FEN)
+          </button>
+        ) : (
+          <section className="manual-entry" data-testid="manual-entry">
+            <div className="manual-head">
+              <h2>Paste a game</h2>
+              <button className="link" data-testid="hide-manual" onClick={() => setManual(false)}>
+                Hide
+              </button>
+            </div>
+            <p className="muted">Paste a PGN, a list of moves (one per line is fine), or a FEN to explore a position.</p>
+            <textarea
+              data-testid="pgn-input"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={'1. e4 e5 2. Nf3 Nc6 ...'}
+              spellCheck={false}
+              rows={12}
+            />
+            {error && (
+              <div className="error" data-testid="parse-error" role="alert">
+                {error}
+              </div>
+            )}
+            <div className="input-row">
+              <label>
+                White
+                <input data-testid="name-white" value={white} onChange={(e) => setWhite(e.target.value)} placeholder="White" />
+              </label>
+              <label>
+                Black
+                <input data-testid="name-black" value={black} onChange={(e) => setBlack(e.target.value)} placeholder="Black" />
+              </label>
+              <fieldset className="side">
+                <legend>I am</legend>
+                {(
+                  [
+                    ['w', 'White'],
+                    ['b', 'Black'],
+                    [null, 'Neither'],
+                  ] as const
+                ).map(([v, label]) => (
+                  <label key={label} className="radio">
+                    <input type="radio" name="side" checked={side === v} onChange={() => setSide(v)} data-testid={`side-${v ?? 'none'}`} />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+            </div>
+            <div className="input-row">
+              <button className="primary" data-testid="review-btn" onClick={() => go()}>
+                Review
+              </button>
+              <button
+                className="link"
+                data-testid="load-test"
+                onClick={() => {
+                  setText(TEST_GAME);
+                  setError(null);
+                }}
+              >
+                Load test game
+              </button>
+              <button className="link" onClick={() => setShowSettings((v) => !v)} data-testid="toggle-settings">
+                {showSettings ? 'Hide' : 'Engine'} settings
+              </button>
+            </div>
+            {showSettings && <SettingsPanel s={settings} onChange={onSettings} />}
+          </section>
+        )}
       </main>
     </div>
   );
