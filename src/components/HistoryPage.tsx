@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { deleteReview, listHistory, type HistoryItem } from '../lib/cache';
+import { TopbarMenu } from './TopbarMenu';
+import * as Ic from './NavIcons';
 
 interface Props {
   onOpen: (id: string) => void;
@@ -16,14 +18,12 @@ export function HistoryPage({ onOpen, onBack, onPractise }: Props) {
     <div className="page history-page">
       <header className="topbar">
         <h1>History</h1>
-        <span>
-          <button className="link" onClick={onPractise} data-testid="practise-mistakes">
-            Practise mistakes
-          </button>
-          <button className="link" onClick={onBack}>
-            New review
-          </button>
-        </span>
+        <TopbarMenu
+          items={[
+            { key: 'practise', label: 'Practise mistakes', icon: <Ic.IconPuzzle />, onClick: onPractise, testid: 'practise-mistakes' },
+            { key: 'new', label: 'New review', icon: <Ic.IconPlus />, onClick: onBack },
+          ]}
+        />
       </header>
       <main className="history-main" data-testid="history">
         {items === null && <div className="muted">Loading…</div>}

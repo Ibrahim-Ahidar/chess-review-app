@@ -6,6 +6,8 @@ import { playSound, soundFor } from '../hooks/sound';
 import { CLASSIFICATION_INFO, type GameReview } from '../types';
 import { Board } from './Board';
 import './PuzzlePage.css';
+import { TopbarMenu } from './TopbarMenu';
+import * as Ic from './NavIcons';
 
 interface Props {
   onBack: () => void;
@@ -127,9 +129,7 @@ export function PuzzlePage({ onBack }: Props) {
     <div className="page puzzle-page">
       <header className="topbar">
         <h1>Practise your mistakes</h1>
-        <button className="link" onClick={onBack}>
-          Back
-        </button>
+        <TopbarMenu items={[{ key: 'back', label: 'Back', icon: <Ic.IconBack />, onClick: onBack }]} />
       </header>
       <main className="puzzle-main" data-testid="puzzles">
         {all === null && <div className="muted">Loading…</div>}

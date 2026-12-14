@@ -18,6 +18,8 @@ import { PlayEngine } from './PlayEngine';
 import { EnginePanel } from './EnginePanel';
 import { SummaryCard } from './SummaryCard';
 import type { ReviewJob } from './InputPage';
+import { TopbarMenu } from './TopbarMenu';
+import * as Ic from './NavIcons';
 
 interface Props {
   job?: ReviewJob;
@@ -396,9 +398,7 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
     return (
       <div className="page">
         <header className="topbar">
-          <button className="link" onClick={onExit}>
-            Back
-          </button>
+          <TopbarMenu items={[{ key: 'back', label: 'Back', icon: <Ic.IconBack />, onClick: onExit }]} />
         </header>
         <div className="error" role="alert">
           {error}
@@ -421,18 +421,19 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
   return (
     <div className="page review-page">
       <header className="topbar">
-        <button className="link" onClick={onExit} data-testid="back">
-          New / History
+        <button className="tb-item tb-back" onClick={onExit} data-testid="back" title="New / History">
+          <Ic.IconBack />
+          <span>New / History</span>
         </button>
-        <div className="players">
+        <div className="players" title={`${meta.white} vs ${meta.black}`}>
           <span>{meta.white}</span> <span className="muted">vs</span> <span>{meta.black}</span>
         </div>
-        <button className="link" onClick={() => setFlipped((f) => !f)} data-testid="flip" title="Flip board (F)">
-          Flip
-        </button>
-        <button className="link" onClick={() => setPlaying(true)} data-testid="play-from-here" title="Play against Stockfish from this position">
-          Play from here
-        </button>
+        <TopbarMenu
+          items={[
+            { key: 'flip', label: 'Flip', icon: <Ic.IconFlip />, onClick: () => setFlipped((f) => !f), testid: 'flip', title: 'Flip board (F)' },
+            { key: 'play', label: 'Play from here', icon: <Ic.IconPlay />, onClick: () => setPlaying(true), testid: 'play-from-here', title: 'Play against Stockfish from this position' },
+          ]}
+        />
       </header>
       {playing && <PlayEngine engineMode={settings.engine} startFen={cur.fen} onExit={() => setPlaying(false)} />}
       {reviewing && (
@@ -498,26 +499,31 @@ export function ReviewPage({ job, preloaded, settings, onExit }: Props) {
           )}
           </div>
           <div className="panel-foot">
-          <div className="nav row">
-            <button onClick={() => goto(tree.root)} title="Start (Up)">
-              «
-            </button>
-            <button onClick={() => cur.parent && goto(cur.parent)} title="Back (Left)" data-testid="prev">
-              ‹
-            </button>
-            <button onClick={() => cur.children[0] && goto(cur.children[0])} title="Forward (Right)" data-testid="next">
-              ›
-            </button>
-            <button onClick={() => goto(tree.end(cur))} title="End (Down)">
-              »
-            </button>
-            <span className="grow" />
-            <button disabled={!prevMoment} onClick={() => prevMoment && goto(prevMoment)} data-testid="prev-moment">
-              Prev key
-            </button>
-            <button disabled={!nextMoment} onClick={() => nextMoment && goto(nextMoment)} data-testid="next-moment">
-              Next key
-            </button>
+          <div className="nav">
+            <div className="nav-arrows">
+              <button onClick={() => goto(tree.root)} title="Start (Up)" aria-label="Start">
+                <Ic.IconFirst />
+              </button>
+              <button onClick={() => cur.parent && goto(cur.parent)} title="Back (Left)" aria-label="Back" data-testid="prev">
+                <Ic.IconPrev />
+              </button>
+              <button onClick={() => cur.children[0] && goto(cur.children[0])} title="Forward (Right)" aria-label="Forward" data-testid="next">
+                <Ic.IconNext />
+              </button>
+              <button onClick={() => goto(tree.end(cur))} title="End (Down)" aria-label="End">
+                <Ic.IconLast />
+              </button>
+            </div>
+            <div className="nav-keys">
+              <button className="nav-key" disabled={!prevMoment} onClick={() => prevMoment && goto(prevMoment)} data-testid="prev-moment">
+                <Ic.IconPrev size={14} />
+                <span>Prev key</span>
+              </button>
+              <button className="nav-key" disabled={!nextMoment} onClick={() => nextMoment && goto(nextMoment)} data-testid="next-moment">
+                <span>Next key</span>
+                <Ic.IconNext size={14} />
+              </button>
+            </div>
           </div>
           </div>
         </div>
