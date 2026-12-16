@@ -23,8 +23,18 @@ const ok = (c, msg) => {
   if (!c) failed++;
 };
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+// E2E_PROFILE=<dir>: persistent profile (cached reviews survive between runs, used for the pixel baseline).
+// E2E_MOBILE_ONLY=1: run only the responsive section. E2E_BASELINE_OUT=<png>: write the 1280x800 baseline there.
+// E2E_BASELINE=<png>: compare the 1280x800 review screenshot against it (0 differing pixels expected).
+const MOBILE_ONLY = !!process.env.E2E_MOBILE_ONLY;
+let browser, ctx;
+if (process.env.E2E_PROFILE) {
+  ctx = await chromium.launchPersistentContext(process.env.E2E_PROFILE, { channel: 'msedge', headless: true, viewport: { width: 1280, height: 900 } });
+  browser = ctx;
+} else {
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+}
 await ctx.addInitScript(([d, mp]) => {
   if (!localStorage.getItem('chess-review-settings'))
     localStorage.setItem('chess-review-settings', JSON.stringify({ engine: 'browser', mode: 'depth', depth: d, movetime: 1000, threads: Math.max(1, (navigator.hardwareConcurrency || 4) - 1), hash: 256, multipv: mp }));
@@ -33,7 +43,7 @@ if (process.env.E2E_POOL) {
   const [n, threads] = process.env.E2E_POOL.split('x').map(Number);
   await ctx.addInitScript((o) => { window.__POOL = o; }, { n, threads });
 }
-const page = await ctx.newPage();
+const page = ctx.pages()[0] ?? (await ctx.newPage());
 page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text().slice(0, 200)));
 
@@ -46,6 +56,7 @@ async function review() {
   await page.getByTestId('board').waitFor();
 }
 
+if (!MOBILE_ONLY) {
 await page.goto(URL_);
 await page.getByTestId('nav-new').click();
 ok(await page.evaluate(() => crossOriginIsolated), 'crossOriginIsolated is true');
@@ -284,6 +295,169 @@ if (await page.getByTestId('show-manual').count()) await page.getByTestId('show-
 await page.getByTestId('pgn-input').fill('1. e4 e5 2. Nf3 Qxx9');
 await page.getByTestId('review-btn').click();
 ok(await page.getByTestId('parse-error').isVisible(), 'parse error shown: ' + (await page.getByTestId('parse-error').innerText()));
+
+}
+
+// ---- responsive review page (#36) ----
+{
+  const { writeFileSync, readFileSync } = await import('node:fs');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(URL_);
+  await page.getByTestId('nav-history').click();
+  await page.getByTestId('history-row').first().waitFor({ timeout: 4000 }).catch(() => {});
+  if (await page.getByTestId('history-row').count()) {
+    await page.getByTestId('history-row').first().click();
+  } else {
+    await page.getByTestId('nav-new').click();
+    if (await page.getByTestId('show-manual').count()) await page.getByTestId('show-manual').click();
+    await page.getByTestId('pgn-input').fill(GAME);
+    await page.getByTestId('review-btn').click();
+  }
+  await page.getByTestId('summary').waitFor({ timeout: 1_200_000 });
+  await page.waitForFunction(() => !document.querySelector('[data-testid="progress"]'), null, { timeout: 1_200_000 });
+
+  // desktop pixel baseline
+  await page.mouse.click(5, 5); await page.keyboard.press('Home'); for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(800);
+  const desk = await page.screenshot({ animations: 'disabled' });
+  writeFileSync(join(SHOTS, 'desktop.png'), desk);
+  if (process.env.E2E_BASELINE_OUT) writeFileSync(process.env.E2E_BASELINE_OUT, desk);
+  if (process.env.E2E_BASELINE) {
+    const base = readFileSync(process.env.E2E_BASELINE);
+    let diff = base.equals(desk) ? 0 : -1;
+    if (diff !== 0) {
+      try {
+        const { PNG } = await import('pngjs');
+        const pm = (await import('pixelmatch')).default;
+        const a = PNG.sync.read(base), b = PNG.sync.read(desk);
+        diff = a.width === b.width && a.height === b.height ? pm(a.data, b.data, null, a.width, a.height, { threshold: 0 }) : -2;
+      } catch { /* no decoder available: byte difference stays -1 */ }
+    }
+    ok(diff === 0, `1280x800 screenshot identical to the pre-change baseline (differing pixels: ${diff === 0 ? 0 : diff})`);
+  }
+
+  for (const [W, H] of [[390, 844], [360, 800]]) {
+    const tag = `${W}x${H}`;
+    await page.setViewportSize({ width: W, height: H });
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await page.getByTestId('coach-bubble').waitFor({ timeout: 5000 });
+    await page.waitForTimeout(600);
+    const rect = (id) => page.getByTestId(id).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom }; });
+    const nav = await page.evaluate(() => { const n = document.querySelector('.appnav'); return n ? getComputedStyle(n).display : 'none'; });
+    ok(nav === 'none', `${tag}: AppNav hidden on the review page`);
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${tag}: no horizontal overflow`);
+    const strip = await rect('coach-strip'), board = await rect('board'), foot = await rect('mobile-move-strip'), evalbar = await rect('evalbar');
+    ok(strip.y >= 0 && strip.b <= H && board.b <= H && foot.b <= H + 0.5, `${tag}: hero fits (strip ${strip.b.toFixed(0)}, board ${board.b.toFixed(0)}, footer ${foot.b.toFixed(0)} <= ${H})`);
+    ok(board.w + evalbar.w >= W - 0.5, `${tag}: board ${board.w.toFixed(1)} + eval bar ${evalbar.w} >= ${W}`);
+    ok(strip.h / H >= 0.14 && strip.h / H <= 0.3, `${tag}: strip is ${(100 * strip.h / H).toFixed(0)}% of the height`);
+    ok(await page.getByTestId('eval-pill').isVisible(), `${tag}: eval pill visible: ${await page.getByTestId('eval-pill').innerText()}`);
+    if (W === 390) await page.screenshot({ path: join(SHOTS, 'mobile-book.png'), animations: 'disabled' });
+
+    // 20 chevron steps
+    let centered = 0, sizeOk = true, worst = 0, changed = 0;
+    const ref = { board: await rect('board'), bubble: await rect('coach-bubble'), strip: await rect('mobile-move-strip') };
+    let prevText = await page.getByTestId('coach-bubble').innerText();
+    for (let i = 0; i < 20; i++) {
+      await page.getByTestId('mobile-next').click();
+      await page.waitForTimeout(450);
+      const info = await page.evaluate(() => {
+        const s = document.querySelector('[data-testid="mobile-move-strip"] [data-scroll]');
+        const c = document.querySelector('[data-testid="mmove"][data-current="true"]');
+        if (!s || !c) return null;
+        const a = s.getBoundingClientRect(), b = c.getBoundingClientRect();
+        return { d: Math.abs(b.x + b.width / 2 - (a.x + a.width / 2)) };
+      });
+      if (info) { worst = Math.max(worst, info.d); if (info.d <= 30) centered++; }
+      const t = await page.getByTestId('coach-bubble').innerText();
+      if (t !== prevText) changed++;
+      prevText = t;
+      const now = { board: await rect('board'), bubble: await rect('coach-bubble'), strip: await rect('mobile-move-strip') };
+      for (const k of Object.keys(ref)) if (['x', 'y', 'w', 'h'].some((p) => Math.abs(now[k][p] - ref[k][p]) > 0.5)) sizeOk = false;
+    }
+    ok(centered === 20, `${tag}: current move centered on ${centered}/20 steps (worst offset ${worst.toFixed(0)}px)`);
+    ok(changed >= 19, `${tag}: bubble text changed on ${changed}/20 steps`);
+    ok(sizeOk, `${tag}: board, bubble and strip rects unchanged across 20 steps`);
+    if (W === 390) {
+      // walk to a move with an arrow for the screenshot
+      await page.keyboard.press('Home');
+      for (let i = 0; i < 46; i++) {
+        await page.keyboard.press('ArrowRight');
+        if ((await page.locator('[data-testid="board"] svg line, [data-testid="board"] svg path, [data-testid="board"] svg polygon').count()) > 0) break;
+      }
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: join(SHOTS, 'mobile-best.png'), animations: 'disabled' });
+    }
+
+    // swipes on the move strip and the coach strip
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(300);
+    const fenNow = () => page.getByTestId('board').getAttribute('data-fen');
+    const swipe = async (id, dx, dy = 0) => {
+      const r = await rect(id);
+      const x = r.x + r.w / 2, y = r.y + r.h * 0.3;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
+      await page.mouse.move(x + dx, y + dy, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+    };
+    const f0 = await fenNow();
+    await swipe('mobile-move-strip', -90);
+    ok((await fenNow()) !== f0, `${tag}: swipe left on the move strip goes forward`);
+    await swipe('mobile-move-strip', 90);
+    ok((await fenNow()) === f0, `${tag}: swipe right on the move strip goes back`);
+    await swipe('coach-strip', -90);
+    ok((await fenNow()) !== f0, `${tag}: swipe on the coach strip changes the move`);
+    await swipe('coach-strip', 90);
+    await swipe('mobile-move-strip', 30);
+    ok((await fenNow()) === f0, `${tag}: a 30px swipe does nothing`);
+    await swipe('mobile-move-strip', 90, 120);
+    ok((await fenNow()) === f0, `${tag}: a mostly vertical swipe does nothing`);
+
+    // dragging a piece on the board still plays a side line
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(400);
+    const fenB = await fenNow();
+    const cand = new Chess(fenB).moves({ verbose: true }).filter((m) => !m.captured);
+    const m = cand[cand.length - 1];
+    const sq = (s) => page.locator(`#chessboard-square-${s}`).boundingBox();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const a = await sq(m.from), b = await sq(m.to);
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + a.width / 2 + 4, a.y + a.height / 2 + 4, { steps: 3 });
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+      await page.mouse.up();
+      if (await page.waitForFunction((f) => document.querySelector('[data-testid="board"]')?.getAttribute('data-fen') !== f, fenB, { timeout: 2500 }).then(() => true, () => false)) break;
+    }
+    ok((await fenNow()) !== fenB, `${tag}: board drag played ${m.san}`);
+    ok((await page.getByTestId('variation').count()) > 0, `${tag}: board drag created a side line`);
+    ok(await page.getByTestId('mobile-back-main').isVisible(), `${tag}: side-line pill over the board`);
+    const boardAfter = await rect('board');
+    ok(Math.abs(boardAfter.y - board.y) < 0.5 && Math.abs(boardAfter.h - board.h) < 0.5, `${tag}: side-line pill does not move the board`);
+    await page.getByTestId('mobile-back-main').click();
+    ok((await page.getByTestId('mobile-back-main').count()) === 0, `${tag}: back to game`);
+
+    // below the fold
+    for (const id of ['summary', 'engine-panel', 'opening-explorer', 'movelist', 'evalgraph']) {
+      const el = page.getByTestId(id);
+      await el.scrollIntoViewIfNeeded().catch(() => {});
+      const r = await el.boundingBox();
+      ok(!!r && r.width > 100 && r.width <= W + 1, `${tag}: ${id} below the fold (w ${r ? Math.round(r.width) : 0})`);
+    }
+    await page.getByTestId('movelist').getByTestId('move').nth(6).click();
+    ok((await page.getByTestId('mobile-move-strip').locator('[data-current="true"]').count()) === 1, `${tag}: move list click syncs the strip`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
 await browser.close();
