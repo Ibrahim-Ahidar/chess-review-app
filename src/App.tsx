@@ -67,7 +67,7 @@ function Routes({ settings, setSettings }: { settings: EngineSettings; setSettin
   );
   return (
     <>
-      <AppNav active={active} onNavigate={navigate} />
+      <AppNav active={active} onNavigate={navigate} hideOnPhone={view.k === 'review'} />
       {body}
     </>
   );

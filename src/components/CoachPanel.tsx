@@ -55,7 +55,7 @@ export function prewarmCoaches(nodes: TreeNode[]): () => void {
   };
 }
 
-function useCoach(node: TreeNode): Coach | null {
+export function useCoach(node: TreeNode): Coach | null {
   const r = node.review;
   const after = node.analysis?.lines;
   // eslint-disable-next-line react-hooks/exhaustive-deps

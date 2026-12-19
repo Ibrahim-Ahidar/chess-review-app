@@ -1,5 +1,5 @@
 import { memo, useMemo, useState, useEffect } from 'react';
-import { Chessboard } from 'react-chessboard';
+import { Chessboard, defaultArrowOptions } from 'react-chessboard';
 import { Chess } from 'chess.js';
 import type { Classification } from '../types';
 import { CLASSIFICATION_INFO } from '../types';
@@ -19,11 +19,13 @@ interface Props {
   /** cls null = analysis pending (spinner) */
   badge?: { square: string; cls: Classification | null } | null;
   arrows?: BoardArrow[];
+  /** phone portrait: bolder last-move tint, larger badge, thicker arrows */
+  compact?: boolean;
   /** return true if the move was accepted */
   onMove: (from: string, to: string, promotion?: string) => boolean;
 }
 
-export const Board = memo(function Board({ fen, flipped, last, badge, arrows, onMove }: Props) {
+export const Board = memo(function Board({ fen, flipped, last, badge, arrows, compact, onMove }: Props) {
   const [sel, setSel] = useState<string | null>(null);
   useEffect(() => setSel(null), [fen]);
 
@@ -43,16 +45,16 @@ export const Board = memo(function Board({ fen, flipped, last, badge, arrows, on
     const st: Record<string, React.CSSProperties> = {};
     if (last) {
       const c = last.cls ? CLASSIFICATION_INFO[last.cls].color : '#f7c631';
-      st[last.from] = { background: 'rgba(247, 198, 49, 0.38)' };
+      st[last.from] = { background: compact ? hexA(c, 0.4) : 'rgba(247, 198, 49, 0.38)' };
       st[last.to] = { background: hexA(c, 0.45) };
     }
     if (sel) st[sel] = { background: 'rgba(20, 130, 200, 0.5)' };
     return st;
-  }, [last, sel]);
+  }, [last, sel, compact]);
 
   const arrowOpts = useMemo(
-    () => (arrows ?? []).map((a) => ({ startSquare: a.from, endSquare: a.to, color: a.color })),
-    [arrows],
+    () => (arrows ?? []).map((a) => ({ startSquare: a.from, endSquare: a.to, color: compact ? hexA(a.color, 0.8) : a.color })),
+    [arrows, compact],
   );
 
   const tryMove = (from: string, to: string): boolean => {
@@ -75,6 +77,13 @@ export const Board = memo(function Board({ fen, flipped, last, badge, arrows, on
           boardOrientation: flipped ? 'black' : 'white',
           squareStyles,
           arrows: arrowOpts,
+          ...(compact
+            ? {
+                arrowOptions: { ...defaultArrowOptions, arrowWidthDenominator: 3.6, activeArrowWidthMultiplier: 1 },
+                alphaNotationStyle: { fontSize: 11, fontWeight: 700 },
+                numericNotationStyle: { fontSize: 11, fontWeight: 700 },
+              }
+            : {}),
           animationDurationInMs: 180,
           allowDrawingArrows: true,
           clearArrowsOnClick: true,
@@ -114,7 +123,7 @@ export const Board = memo(function Board({ fen, flipped, last, badge, arrows, on
               {sel && targets.has(square) && <span className={'dot' + (targets.get(square) ? ' cap' : '')} />}
               {badge && badge.square === square && (
                 <span className="badge" data-testid={badge.cls ? 'badge' : 'badge-pending'}>
-                  {badge.cls ? <ClassIcon c={badge.cls} size={24} /> : <span className="spin" />}
+                  {badge.cls ? <ClassIcon c={badge.cls} size={compact ? 28 : 24} /> : <span className="spin" />}
                 </span>
               )}
             </div>

@@ -13,6 +13,8 @@ import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
 import { MoveList } from './MoveList';
 import { CoachPanel, prewarmCoaches, type RetryState } from './CoachPanel';
+import { CoachBubble } from './CoachBubble';
+import { MobileMoveStrip, useMobilePortrait, useSwipe } from './MobileMoveStrip';
 import { OpeningExplorer } from './OpeningExplorer';
 import { PlayEngine } from './PlayEngine';
 import { EnginePanel } from './EnginePanel';
@@ -71,6 +73,8 @@ export function ReviewPage({ job, preloaded, settings }: Props) {
   const [pending, setPending] = useState(0);
   const [retry, setRetry] = useState<RetryState | null>(null);
   const [playing, setPlaying] = useState(false);
+  const mobile = useMobilePortrait();
+  const [sheet, setSheet] = useState(false);
   const reviewSettings = review?.settings ?? preloaded?.settings ?? settings;
   const curRef = useRef(cur);
   curRef.current = cur;
@@ -289,6 +293,11 @@ export function ReviewPage({ job, preloaded, settings }: Props) {
     [select],
   );
 
+  const stripSwipe = useSwipe(
+    () => cur.children[0] && goto(cur.children[0]),
+    () => cur.parent && goto(cur.parent),
+  );
+
   // keyboard
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -427,6 +436,14 @@ export function ReviewPage({ job, preloaded, settings }: Props) {
           ]}
         />
       </header>
+      {mobile && sheet && (
+        <div className="sheet-backdrop" data-testid="coach-sheet" onClick={() => setSheet(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <CoachBubble node={cur} analyzing={analyzing} retrying={!!retry} full />
+            <button onClick={() => setSheet(false)}>Close</button>
+          </div>
+        </div>
+      )}
       {playing && <PlayEngine engineMode={settings.engine} startFen={cur.fen} onExit={() => setPlaying(false)} />}
       {reviewing && (
         <div className="progress" data-testid="progress">
@@ -439,9 +456,30 @@ export function ReviewPage({ job, preloaded, settings }: Props) {
       <div className="layout">
         <div className="board-col">
           {playerBar(flipped ? 'w' : 'b')}
-          <div className="board-wrap">
-            <EvalBar score={score} flipped={flipped} />
-            <Board fen={boardFen} flipped={flipped} last={last} badge={badge} arrows={arrows} onMove={onMove} />
+          <div className="review-hero">
+            {mobile && (
+              <div className="coach-strip" data-testid="coach-strip" {...stripSwipe}>
+                {analyzing && (
+                  <div className="strip-progress" data-testid="strip-progress">
+                    <div style={reviewing ? { width: `${pct}%` } : undefined} className={reviewing ? '' : 'indet'} />
+                  </div>
+                )}
+                <img className="coach-avatar" src={import.meta.env.BASE_URL + 'coach-avatar.svg'} alt="" width={84} height={84} />
+                <div className="bubble-hit" onClick={() => setSheet(true)}>
+                  <CoachBubble node={cur} analyzing={analyzing} retrying={!!retry} />
+                </div>
+              </div>
+            )}
+            {mobile && tree.inSideLine(cur) && (
+              <button className="mobile-back-main" data-testid="mobile-back-main" onClick={() => select(tree.gameAnchor(cur))}>
+                Back to game
+              </button>
+            )}
+            <div className="board-wrap">
+              <EvalBar score={score} flipped={flipped} />
+              <Board fen={boardFen} flipped={flipped} last={last} badge={badge} arrows={arrows} compact={mobile} onMove={onMove} />
+            </div>
+            {mobile && <MobileMoveStrip tree={tree} cur={cur} goto={goto} ver={mainVer} />}
           </div>
           {playerBar(flipped ? 'b' : 'w')}
           {!fenOnly && <EvalGraph nodes={mainNodes} ver={mainVer} curPly={anchorPly} onJump={goto} />}
