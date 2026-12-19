@@ -45,7 +45,7 @@ export const Board = memo(function Board({ fen, flipped, last, badge, arrows, co
     const st: Record<string, React.CSSProperties> = {};
     if (last) {
       const c = last.cls ? CLASSIFICATION_INFO[last.cls].color : '#f7c631';
-      st[last.from] = { background: compact ? hexA(c, 0.4) : 'rgba(247, 198, 49, 0.38)' };
+      st[last.from] = { background: compact ? 'rgba(255, 213, 52, 0.55)' : 'rgba(247, 198, 49, 0.38)' };
       st[last.to] = { background: hexA(c, 0.45) };
     }
     if (sel) st[sel] = { background: 'rgba(20, 130, 200, 0.5)' };
@@ -53,7 +53,7 @@ export const Board = memo(function Board({ fen, flipped, last, badge, arrows, co
   }, [last, sel, compact]);
 
   const arrowOpts = useMemo(
-    () => (arrows ?? []).map((a) => ({ startSquare: a.from, endSquare: a.to, color: compact ? hexA(a.color, 0.8) : a.color })),
+    () => (arrows ?? []).map((a) => ({ startSquare: a.from, endSquare: a.to, color: compact ? 'rgba(255, 140, 0, 0.75)' : a.color })),
     [arrows, compact],
   );
 

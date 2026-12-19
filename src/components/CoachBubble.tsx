@@ -13,7 +13,10 @@ interface Props {
 
 /** Label such as "Nf3 is a best move", shared by the desktop panel head and the mobile bubble. */
 export function moveLabel(san: string, label: string): string {
-  return `${san} is ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label.toLowerCase()}`;
+  const l = label.toLowerCase();
+  if (l === 'best') return `${san} is the best move`;
+  const noun = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(l) ? l : `${l} move`;
+  return `${san} is ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`;
 }
 
 /** Eval pill: dark when the side to move is worse, light when better. */

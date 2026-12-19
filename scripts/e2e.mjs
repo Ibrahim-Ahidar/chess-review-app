@@ -352,13 +352,18 @@ ok(await page.getByTestId('parse-error').isVisible(), 'parse error shown: ' + (a
     const strip = await rect('coach-strip'), board = await rect('board'), foot = await rect('mobile-move-strip'), evalbar = await rect('evalbar');
     ok(strip.y >= 0 && strip.b <= H && board.b <= H && foot.b <= H + 0.5, `${tag}: hero fits (strip ${strip.b.toFixed(0)}, board ${board.b.toFixed(0)}, footer ${foot.b.toFixed(0)} <= ${H})`);
     ok(board.w + evalbar.w >= W - 0.5, `${tag}: board ${board.w.toFixed(1)} + eval bar ${evalbar.w} >= ${W}`);
+    {
+      const bd = await rect('board');
+      ok(strip.h <= 0.26 * H, `${tag}: strip ${strip.h.toFixed(0)}px <= 26% of ${H}`);
+      ok(bd.y - (strip.y + strip.h) <= 8, `${tag}: gap strip to board ${(bd.y - strip.y - strip.h).toFixed(1)}px <= 8`);
+    }
     ok(strip.h / H >= 0.14 && strip.h / H <= 0.3, `${tag}: strip is ${(100 * strip.h / H).toFixed(0)}% of the height`);
     ok(await page.getByTestId('eval-pill').isVisible(), `${tag}: eval pill visible: ${await page.getByTestId('eval-pill').innerText()}`);
     if (W === 390) await page.screenshot({ path: join(SHOTS, 'mobile-book.png'), animations: 'disabled' });
 
     // 20 chevron steps
     let centered = 0, sizeOk = true, worst = 0, changed = 0;
-    const ref = { board: await rect('board'), bubble: await rect('coach-bubble'), strip: await rect('mobile-move-strip') };
+    const ref = { board: await rect('board'), coach: await rect('coach-strip'), strip: await rect('mobile-move-strip') };
     let prevText = await page.getByTestId('coach-bubble').innerText();
     for (let i = 0; i < 20; i++) {
       await page.getByTestId('mobile-next').click();
@@ -374,18 +379,19 @@ ok(await page.getByTestId('parse-error').isVisible(), 'parse error shown: ' + (a
       const t = await page.getByTestId('coach-bubble').innerText();
       if (t !== prevText) changed++;
       prevText = t;
-      const now = { board: await rect('board'), bubble: await rect('coach-bubble'), strip: await rect('mobile-move-strip') };
+      const now = { board: await rect('board'), coach: await rect('coach-strip'), strip: await rect('mobile-move-strip') };
       for (const k of Object.keys(ref)) if (['x', 'y', 'w', 'h'].some((p) => Math.abs(now[k][p] - ref[k][p]) > 0.5)) sizeOk = false;
     }
     ok(centered === 20, `${tag}: current move centered on ${centered}/20 steps (worst offset ${worst.toFixed(0)}px)`);
     ok(changed >= 19, `${tag}: bubble text changed on ${changed}/20 steps`);
-    ok(sizeOk, `${tag}: board, bubble and strip rects unchanged across 20 steps`);
+    ok(sizeOk, `${tag}: board, coach strip and move strip rects unchanged across 20 steps`);
     if (W === 390) {
       // walk to a move with an arrow for the screenshot
       await page.keyboard.press('Home');
       for (let i = 0; i < 46; i++) {
         await page.keyboard.press('ArrowRight');
-        if ((await page.locator('[data-testid="board"] svg line, [data-testid="board"] svg path, [data-testid="board"] svg polygon').count()) > 0) break;
+        const lbl = (await page.getByTestId('bubble-label').innerText().catch(() => '')).toLowerCase();
+        if (/inaccuracy|mistake|blunder|miss/.test(lbl) && (await page.locator('[data-testid="board"] svg line, [data-testid="board"] svg path, [data-testid="board"] svg polygon').count()) > 0) break;
       }
       await page.waitForTimeout(900);
       await page.screenshot({ path: join(SHOTS, 'mobile-best.png'), animations: 'disabled' });
