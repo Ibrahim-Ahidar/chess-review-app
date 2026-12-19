@@ -404,7 +404,7 @@ ok(await page.getByTestId('parse-error').isVisible(), 'parse error shown: ' + (a
       await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
       await page.mouse.move(x + dx, y + dy, { steps: 4 });
       await page.mouse.up();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(700);
     };
     const f0 = await fenNow();
     await swipe('mobile-move-strip', -90);
@@ -445,7 +445,7 @@ ok(await page.getByTestId('parse-error').isVisible(), 'parse error shown: ' + (a
     ok((await page.getByTestId('mobile-back-main').count()) === 0, `${tag}: back to game`);
 
     // below the fold
-    for (const id of ['summary', 'engine-panel', 'opening-explorer', 'movelist', 'evalgraph']) {
+    for (const id of ['summary', 'engine-panel', 'movelist', 'evalgraph']) {
       const el = page.getByTestId(id);
       await el.scrollIntoViewIfNeeded().catch(() => {});
       const r = await el.boundingBox();

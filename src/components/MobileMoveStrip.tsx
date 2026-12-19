@@ -21,17 +21,28 @@ export function useMobilePortrait(): boolean {
 /** Horizontal swipe on an element: left swipe = next, right swipe = previous. */
 export function useSwipe(onNext: () => void, onPrev: () => void) {
   const start = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
   return {
     onPointerDown: (e: React.PointerEvent) => {
       start.current = { x: e.clientX, y: e.clientY };
+      dragged.current = false;
     },
     onPointerUp: (e: React.PointerEvent) => {
       const s = start.current;
       start.current = null;
       if (!s) return;
+      dragged.current = Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10;
       const dx = e.clientX - s.x;
       const dy = e.clientY - s.y;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) (dx < 0 ? onNext : onPrev)();
+    },
+    /** a drag is not a tap: swallow the click that follows it */
+    onClickCapture: (e: React.MouseEvent) => {
+      if (dragged.current) {
+        dragged.current = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }
     },
     onPointerCancel: () => {
       start.current = null;
@@ -65,7 +76,9 @@ export const MobileMoveStrip = memo(function MobileMoveStrip({ tree, cur, goto, 
     const b = box.current;
     const el = b?.querySelector<HTMLElement>('[data-current="true"]');
     if (!b) return;
-    const target = el ? el.offsetLeft + el.offsetWidth / 2 - b.clientWidth / 2 : 0;
+    const br = b.getBoundingClientRect();
+    const er = el?.getBoundingClientRect();
+    const target = er ? b.scrollLeft + (er.left + er.width / 2) - (br.left + br.width / 2) : 0;
     b.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
   }, [anchor.id, ver, nodes.length]);
   const atEnd = !cur.children[0];
