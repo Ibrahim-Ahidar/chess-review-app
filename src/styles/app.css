@@ -501,12 +501,10 @@ html, body { overflow-x: hidden; max-width: 100%; }
   .review-hero .evalbar { width: 12px; background: #1c1b19; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); }
 
   .coach-strip { user-select: none; -webkit-user-select: none; position: relative; display: flex; align-items: flex-end; gap: var(--s-2); padding: 10px var(--s-2) 6px var(--s-2); overflow: hidden; background: var(--bg); touch-action: pan-y; }
-  .coach-avatar { flex: none; width: 104px; height: 104px; align-self: flex-end; }
-  .bubble-hit { flex: 1; min-width: 0; align-self: flex-end; margin-left: 6px; cursor: pointer; }
+  .bubble-hit { flex: 1; min-width: 0; align-self: flex-end; cursor: pointer; }
   .coach-bubble { position: relative; overflow: hidden; box-sizing: border-box; padding: 10px 14px; background: #fff; color: #262522; border-radius: 16px; display: flex; flex-direction: column; gap: 6px; }
   .cb-head { display: flex; align-items: center; gap: 8px; flex: none; }
   .cb-title { font-weight: 700; font-size: 17px; line-height: 1.2; color: #262522 !important; min-width: 0; flex: 1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
-  .coach-bubble::before { content: ''; position: absolute; left: -8px; bottom: 22px; width: 16px; height: 16px; background: #fff; transform: rotate(45deg); border-radius: 2px; }
   .coach-bubble > * { position: relative; }
   .cb-text { margin: 0; font-size: 15px; line-height: 1.35; color: #3a3835; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .coach-bubble.full { height: auto; overflow: visible; }
@@ -534,4 +532,3 @@ html, body { overflow-x: hidden; max-width: 100%; }
   .sheet { width: 100%; max-height: 70dvh; overflow: auto; background: var(--panel); border-radius: 16px 16px 0 0; padding: var(--s-3) var(--s-3) calc(var(--s-3) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--s-3); }
   .sheet button { min-height: 44px; }
 }
-@media (min-width: 641px), (orientation: landscape) { .coach-avatar { display: none; } }

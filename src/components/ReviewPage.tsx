@@ -464,7 +464,6 @@ export function ReviewPage({ job, preloaded, settings }: Props) {
                     <div style={reviewing ? { width: `${pct}%` } : undefined} className={reviewing ? '' : 'indet'} />
                   </div>
                 )}
-                <img className="coach-avatar" src={import.meta.env.BASE_URL + 'coach-avatar.svg'} alt="" width={84} height={84} />
                 <div className="bubble-hit" onClick={() => setSheet(true)}>
                   <CoachBubble node={cur} analyzing={analyzing} retrying={!!retry} />
                 </div>
